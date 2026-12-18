@@ -1,5 +1,6 @@
 "use client";
 
+import { HandoffBadge } from "@/components/dashboard/human-handoff";
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -671,6 +672,7 @@ export function ApprovalsGovernancePanel({ customerId, compact = false }: Approv
                                                         <div className="text-[11px] text-slate-500">
                                                             {a.customer?.phone_e164 || a.customer?.email || "N/A"}
                                                         </div>
+                                                        <HandoffBadge handoff={a.human_handoff} hideWhenActive className="mt-1" />
                                                         {a.resolved_address && (
                                                             <div className="text-[10px] text-slate-400 truncate max-w-[200px]">
                                                                 {a.resolved_address}

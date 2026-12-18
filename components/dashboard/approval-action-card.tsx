@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { Badge } from "@/components/ui/badge";
-import { HandoffBadge, HandoffApprovalNotice } from "@/components/dashboard/human-handoff";
+import { HandoffBadge, HandoffControls } from "@/components/dashboard/human-handoff";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -262,7 +262,7 @@ export function ApprovalActionCard({
                         {statusMeta.short}
                     </Badge>
 
-                    <HandoffBadge handoff={record.human_handoff} />
+                    <HandoffBadge handoff={record.human_handoff} hideWhenActive />
 
                     {record.eworks_quote_number && (
                         <span className="text-xs px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200 font-semibold font-mono">
@@ -298,7 +298,13 @@ export function ApprovalActionCard({
             </div>
 
             <div className="p-5 space-y-4">
-                <HandoffApprovalNotice handoff={record.human_handoff} />
+                <HandoffControls
+                    variant="banner"
+                    customerId={record.customer_id}
+                    phone={record.customer_phone || record.customer?.phone_e164}
+                    email={record.customer_email || record.customer?.email}
+                    initial={record.human_handoff}
+                />
                 {/* 2-Column Grid: Customer Profile & Service Scope */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {/* Customer Profile */}

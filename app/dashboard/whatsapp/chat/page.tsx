@@ -36,7 +36,7 @@ import { LMLoader } from "@/components/spectra-loader";
 import { DateRangePicker } from "@/components/ui/date-range-picker";
 import { subDays, startOfDay, endOfDay } from "date-fns";
 import { isTrueWpReply, getWpLeadDate } from "@/lib/reply-utils";
-import { HandoffBadge } from "@/components/dashboard/human-handoff";
+import { HandoffBadge, HandoffControls } from "@/components/dashboard/human-handoff";
 
 // --- Sorting & Activity Helpers ---
 const parseMsg = (raw: any): { date: Date | null, content: string } => {
@@ -762,6 +762,7 @@ export default function WhatsappChatPage() {
                                             <th className="px-4 py-3">Lead</th>
                                             <th className="px-4 py-3 text-center">Messages Sent</th>
                                             <th className="px-4 py-3 text-center">Status</th>
+                                            <th className="px-4 py-3 text-center">AI</th>
                                             <th className="px-4 py-3 text-right">Last Contacted</th>
                                         </tr>
                                     </thead>
@@ -1063,6 +1064,17 @@ function CustomerRow({ lead: leadRaw, onClick }: { lead: any; onClick: () => voi
                         ) : null}
                     </Tooltip>
                 </TooltipProvider>
+            </td>
+            <td className="px-4 py-3 text-center">
+                {lead.handoff_customer_id && lead.human_handoff ? (
+                    <HandoffControls
+                        variant="compact"
+                        customerId={lead.handoff_customer_id}
+                        initial={lead.human_handoff}
+                    />
+                ) : (
+                    <span className="text-[10px] text-[var(--label-tertiary)]">—</span>
+                )}
             </td>
             <td className="px-4 py-3 text-right text-[var(--label-secondary)] text-xs text-nowrap">
                 {latestDate.toLocaleDateString([], { day: '2-digit', month: 'short', year: 'numeric' })}

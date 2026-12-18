@@ -105,6 +105,7 @@ export async function GET(request: NextRequest) {
                 total_job_count: matchedCust?.total_job_count || 0,
                 total_invoiced_value: matchedCust?.total_invoiced_value || 0,
                 category: matchedCust?.latest_quoted_service_category || 'General Service',
+                handoff_customer_id: matchedCust?.id || null,
                 human_handoff: matchedCust ? toHandoffState(matchedCust, handoffNow) : null,
                 raw_payload: lead.raw_payload_parsed,
                 messages: lead.messages,

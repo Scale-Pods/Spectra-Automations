@@ -37,12 +37,12 @@ export function HandoffBadge({
     let Icon = Bot;
 
     if (h.active && h.mode === "PERMANENT") {
-        label = "AI paused (permanent)";
-        tone = "bg-rose-50 text-rose-700 border-rose-200";
+        label = "AI STOPPED · Human handoff (permanent)";
+        tone = "bg-rose-600 text-white border-rose-700 shadow-sm animate-pulse";
         Icon = PauseCircle;
     } else if (h.active && h.mode === "SUSPENDED") {
-        label = `AI paused until ${formatDubai(h.until)}`;
-        tone = "bg-amber-50 text-amber-800 border-amber-200";
+        label = `AI STOPPED · Human handoff until ${formatDubai(h.until)}`;
+        tone = "bg-rose-600 text-white border-rose-700 shadow-sm animate-pulse";
         Icon = PauseCircle;
     } else {
         if (hideWhenActive) return null;
@@ -91,14 +91,20 @@ export function HandoffControls({
     customerId,
     phone,
     email,
+    variant = "inline",
+    initial,
 }: {
     customerId?: string | null;
     phone?: string | null;
     email?: string | null;
+    /** "inline": badge + button (chat header). "banner": full-width bar (approval cards). "compact": one small button (table rows). */
+    variant?: "inline" | "banner" | "compact";
+    /** Server-provided state to show immediately (avoids a flash while loading). */
+    initial?: HandoffState | null;
 }) {
-    const [resolvedId, setResolvedId] = useState<string | null>(null);
-    const [handoff, setHandoff] = useState<HandoffState | null>(null);
-    const [loaded, setLoaded] = useState(false);
+    const [resolvedId, setResolvedId] = useState<string | null>(customerId || null);
+    const [handoff, setHandoff] = useState<HandoffState | null>(initial || null);
+    const [loaded, setLoaded] = useState(!!initial);
     const [open, setOpen] = useState(false);
     const [days, setDays] = useState<number>(7);
     const [custom, setCustom] = useState<string>("");
@@ -107,6 +113,7 @@ export function HandoffControls({
     const [error, setError] = useState<string | null>(null);
 
     const load = useCallback(async () => {
+        if (initial) return; // server already gave us the state; avoid one request per row/card
         const res = await fetchHandoffState({ customer_id: customerId, phone, email });
         if (res) {
             setResolvedId(res.customer_id);
@@ -116,11 +123,21 @@ export function HandoffControls({
             setHandoff(null);
         }
         setLoaded(true);
-    }, [customerId, phone, email]);
+    }, [customerId, phone, email, initial]);
 
     useEffect(() => {
         load();
     }, [load]);
+
+    // Keep every banner/badge for the same customer in sync after a pause/resume.
+    useEffect(() => {
+        const onChange = (e: Event) => {
+            const d = (e as CustomEvent).detail;
+            if (d?.customerId && d.customerId === resolvedId) setHandoff(d.handoff);
+        };
+        window.addEventListener("spectra-handoff-changed", onChange);
+        return () => window.removeEventListener("spectra-handoff-changed", onChange);
+    }, [resolvedId]);
 
     // Unauthenticated (public share view), or no customer row: show nothing.
     if (!loaded || !resolvedId || !handoff) return null;
@@ -146,43 +163,19 @@ export function HandoffControls({
             return;
         }
         setHandoff(res.handoff || NO_HANDOFF);
+        window.dispatchEvent(
+            new CustomEvent("spectra-handoff-changed", {
+                detail: { customerId: resolvedId, handoff: res.handoff || NO_HANDOFF },
+            })
+        );
         setOpen(false);
         setReason("");
         setCustom("");
     };
 
-    return (
-        <>
-            <HandoffBadge handoff={handoff} />
-            {handoff.active ? (
-                <Button
-                    variant="outline"
-                    size="sm"
-                    className="gap-1.5 text-[10px] font-bold uppercase border-slate-300 bg-white text-slate-800 hover:bg-slate-100 hover:text-slate-900 hover:border-slate-400"
-                    disabled={busy !== null}
-                    onClick={() => run("RESUME")}
-                >
-                    {busy === "RESUME" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <PlayCircle className="h-3.5 w-3.5" />}
-                    Resume AI
-                </Button>
-            ) : (
-                <Button
-                    variant="outline"
-                    size="sm"
-                    className="gap-1.5 text-[10px] font-bold uppercase border-slate-300 bg-white text-slate-800 hover:bg-slate-100 hover:text-slate-900 hover:border-slate-400"
-                    onClick={() => {
-                        setError(null);
-                        setOpen(true);
-                    }}
-                >
-                    <PauseCircle className="h-3.5 w-3.5" />
-                    Pause AI
-                </Button>
-            )}
-            {error && !open && <span className="text-[11px] text-rose-600">{error}</span>}
-
-            <Dialog open={open} onOpenChange={setOpen}>
-                <DialogContent className="max-w-md">
+    const dialog = (
+        <Dialog open={open} onOpenChange={setOpen}>
+            <DialogContent className="max-w-md">
                     <DialogHeader>
                         <DialogTitle>Pause AI for this customer</DialogTitle>
                         <DialogDescription>
@@ -245,7 +238,130 @@ export function HandoffControls({
                         </Button>
                     </DialogFooter>
                 </DialogContent>
-            </Dialog>
+        </Dialog>
+    );
+
+    if (variant === "banner") {
+        const paused = handoff.active;
+        return (
+            <>
+                <div
+                    className={`flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3 border-2 ${
+                        paused
+                            ? "bg-rose-600 border-rose-700 text-white shadow-md"
+                            : "bg-emerald-50 border-emerald-200 text-emerald-900"
+                    }`}
+                >
+                    <div className="flex items-start gap-2.5 min-w-0">
+                        {paused ? <Hand className="h-5 w-5 shrink-0 mt-0.5" /> : <Bot className="h-5 w-5 shrink-0 mt-0.5 text-emerald-600" />}
+                        <div className="min-w-0">
+                            <div className="text-sm font-extrabold uppercase tracking-wide">
+                                {paused ? "Human handoff active — AI stopped" : "AI active"}
+                            </div>
+                            <div className={`text-xs ${paused ? "text-rose-50" : "text-emerald-700"}`}>
+                                {paused ? (
+                                    <>
+                                        {handoff.mode === "PERMANENT" ? "Paused until staff resume." : `Paused until ${formatDubai(handoff.until)}.`}{" "}
+                                        The AI sends nothing to this customer. Approving here still updates eWorks, but the customer message is held.
+                                        {handoff.by ? ` Paused by ${handoff.by}.` : ""}
+                                        {handoff.reason ? ` Reason: ${handoff.reason}` : ""}
+                                    </>
+                                ) : (
+                                    "Replying to this customer automatically. Pause it to take over manually."
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                    {paused ? (
+                        <button
+                            type="button"
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3.5 py-2 text-xs font-bold text-rose-700 hover:bg-rose-50 disabled:opacity-60"
+                            disabled={busy !== null}
+                            onClick={() => run("RESUME")}
+                        >
+                            {busy === "RESUME" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <PlayCircle className="h-3.5 w-3.5" />}
+                            Resume AI
+                        </button>
+                    ) : (
+                        <button
+                            type="button"
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-400 bg-white px-3.5 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-100"
+                            onClick={() => {
+                                setError(null);
+                                setOpen(true);
+                            }}
+                        >
+                            <PauseCircle className="h-3.5 w-3.5" />
+                            Pause AI (human handoff)
+                        </button>
+                    )}
+                </div>
+                {error && !open && <p className="text-xs text-rose-600">{error}</p>}
+                {dialog}
+            </>
+        );
+    }
+
+    if (variant === "compact") {
+        const paused = handoff.active;
+        return (
+            <div className="inline-flex flex-col items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                <button
+                    type="button"
+                    disabled={busy !== null}
+                    onClick={() => {
+                        if (paused) run("RESUME");
+                        else {
+                            setError(null);
+                            setOpen(true);
+                        }
+                    }}
+                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold disabled:opacity-60 ${
+                        paused
+                            ? "bg-rose-600 border-rose-700 text-white hover:bg-rose-700"
+                            : "bg-white border-slate-300 text-slate-800 hover:bg-slate-100"
+                    }`}
+                >
+                    {busy ? <Loader2 className="h-3 w-3 animate-spin" /> : paused ? <PlayCircle className="h-3 w-3" /> : <PauseCircle className="h-3 w-3" />}
+                    {paused ? "Resume AI" : "Pause AI"}
+                </button>
+                {error && !open && <span className="text-[10px] text-rose-600 max-w-[140px]">{error}</span>}
+                {dialog}
+            </div>
+        );
+    }
+
+    return (
+        <>
+            <HandoffBadge handoff={handoff} />
+            {handoff.active ? (
+                <Button
+                    variant="outline"
+                    size="sm"
+                    className="gap-1.5 text-[10px] font-bold uppercase border-slate-300 bg-white text-slate-800 hover:bg-slate-100 hover:text-slate-900 hover:border-slate-400"
+                    disabled={busy !== null}
+                    onClick={() => run("RESUME")}
+                >
+                    {busy === "RESUME" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <PlayCircle className="h-3.5 w-3.5" />}
+                    Resume AI
+                </Button>
+            ) : (
+                <Button
+                    variant="outline"
+                    size="sm"
+                    className="gap-1.5 text-[10px] font-bold uppercase border-slate-300 bg-white text-slate-800 hover:bg-slate-100 hover:text-slate-900 hover:border-slate-400"
+                    onClick={() => {
+                        setError(null);
+                        setOpen(true);
+                    }}
+                >
+                    <PauseCircle className="h-3.5 w-3.5" />
+                    Pause AI
+                </Button>
+            )}
+            {error && !open && <span className="text-[11px] text-rose-600">{error}</span>}
+
+            {dialog}
         </>
     );
 }
