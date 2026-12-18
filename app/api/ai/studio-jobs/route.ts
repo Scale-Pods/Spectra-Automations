@@ -11,7 +11,7 @@ export async function POST(req: Request) {
             post_type = 'image',
             topic = '',
             image_prompt = '',
-            model = 'gpt-image-1',
+            model = 'gemini-3-pro-image',
             aspect_ratio = '1:1',
             variants = 1,
             reference_image_url = null,
@@ -19,7 +19,7 @@ export async function POST(req: Request) {
             webhookUrl = ''
         } = body;
 
-        const chosenModel = model || 'gpt-image-1';
+        const chosenModel = model || 'gemini-3-pro-image';
         const maxVariants = (chosenModel === 'dall-e-3' || chosenModel.startsWith('gemini')) ? 1 : 4;
         const safeVariants = Math.min(Math.max(Number(variants) || 1, 1), maxVariants);
 

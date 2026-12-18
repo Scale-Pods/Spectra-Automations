@@ -354,12 +354,12 @@ export async function fetchMessages(options: {
 
         if (options.from) {
             const fromIso = options.from instanceof Date ? options.from.toISOString() : new Date(options.from).toISOString();
-            query = query.gte('sent_or_received_at', fromIso);
+            query = query.or(`sent_or_received_at.gte.${fromIso},and(sent_or_received_at.is.null,created_at.gte.${fromIso})`);
         }
 
         if (options.to) {
             const toIso = options.to instanceof Date ? options.to.toISOString() : new Date(options.to).toISOString();
-            query = query.lte('sent_or_received_at', toIso);
+            query = query.or(`sent_or_received_at.lte.${toIso},and(sent_or_received_at.is.null,created_at.lte.${toIso})`);
         }
 
         if (options.search) {

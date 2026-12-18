@@ -100,7 +100,7 @@ export default function AIContentStudioPage() {
     const [resolution, setResolution] = useState('1080x1350');
 
     // 4. Model & Pipeline Specifications
-    const [selectedModel, setSelectedModel] = useState<string>('gpt-image-1');
+    const [selectedModel, setSelectedModel] = useState<string>('gemini-3-pro-image');
     const [providerFilter, setProviderFilter] = useState<'all' | 'openai' | 'google'>('all');
     const [variantCount, setVariantCount] = useState<number>(1);
     const [referenceImageUrl, setReferenceImageUrl] = useState<string>('');
@@ -4127,7 +4127,7 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
 
                                                                 <div className="flex flex-wrap items-center gap-1.5 text-[10px] pt-0.5">
                                                                     <span className="px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 font-mono">
-                                                                        {job.model || 'dall-e-3'}
+                                                                        {job.model || 'gemini-3-pro-image'}
                                                                     </span>
                                                                     <span className="px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 font-mono">
                                                                         {job.aspect_ratio || '1:1'}
@@ -4438,7 +4438,7 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
                                                     )}
                                                 </div>
                                                 <p className="text-[11px] text-slate-500 truncate mt-0.5">
-                                                    {job.model || 'dall-e-3'} · {job.aspect_ratio || '1:1'} · {new Date(job.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                                    {job.model || 'gemini-3-pro-image'} · {job.aspect_ratio || '1:1'} · {new Date(job.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                                                 </p>
                                             </div>
                                         </div>

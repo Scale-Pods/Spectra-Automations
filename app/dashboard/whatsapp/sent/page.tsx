@@ -14,7 +14,21 @@ import { FollowUpBossButton } from "@/components/ui/followup-boss-button";
 
 export default function WhatsappSentPage() {
     const { leads: allLeads, loadingLeads } = useData();
-    const [dateRange, setDateRange] = useState<any>({ from: subDays(new Date(), 7), to: new Date() });
+    const [dateRange, setDateRange] = useState<any>(() => {
+        if (typeof window !== 'undefined') {
+            const sp = new URLSearchParams(window.location.search);
+            const f = sp.get('from');
+            const t = sp.get('to');
+            if (f) {
+                const fd = new Date(f);
+                const td = t ? new Date(t) : fd;
+                if (!isNaN(fd.getTime())) {
+                    return { from: fd, to: isNaN(td.getTime()) ? fd : td };
+                }
+            }
+        }
+        return { from: subDays(new Date(), 7), to: new Date() };
+    });
     const [messages, setMessages] = useState<any[]>([]);
     const [searchQuery, setSearchQuery] = useState("");
     const [stats, setStats] = useState({

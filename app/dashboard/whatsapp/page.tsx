@@ -56,7 +56,10 @@ export default function WhatsappDashboardPage() {
             setLoading(true);
         }
         try {
-            const res = await fetch(`/api/whatsapp-leads?from=${encodeURIComponent(fromISO)}&to=${encodeURIComponent(toISO)}`);
+            const res = await fetch(`/api/whatsapp-leads?from=${encodeURIComponent(fromISO)}&to=${encodeURIComponent(toISO)}&_t=${Date.now()}`, {
+                cache: 'no-store',
+                headers: { 'Pragma': 'no-cache', 'Cache-Control': 'no-cache' }
+            });
             if (!res.ok) throw new Error('Failed to fetch whatsapp leads');
             const loopData = await res.json();
 
@@ -238,13 +241,25 @@ export default function WhatsappDashboardPage() {
                     value={loading ? "..." : stats.uniqueSentCount.toLocaleString()}
                     icon={Users}
                     theme="purple"
-                    onClick={() => router.push('/dashboard/whatsapp/leads')}
+                    onClick={() => {
+                        const params = new URLSearchParams();
+                        if (dateRange?.from) params.set('from', startOfDay(dateRange.from).toISOString());
+                        if (dateRange?.to || dateRange?.from) params.set('to', endOfDay(dateRange.to || dateRange.from).toISOString());
+                        router.push(`/dashboard/whatsapp/leads?${params.toString()}`);
+                    }}
                 />
                 <MetricCard
                     title="Total Replies"
                     value={loading ? "..." : stats.totalReplies.toLocaleString()}
                     icon={MessageCircle}
                     theme="emerald"
+                    onClick={() => {
+                        const params = new URLSearchParams();
+                        params.set('status', 'Replied');
+                        if (dateRange?.from) params.set('from', startOfDay(dateRange.from).toISOString());
+                        if (dateRange?.to || dateRange?.from) params.set('to', endOfDay(dateRange.to || dateRange.from).toISOString());
+                        router.push(`/dashboard/whatsapp/leads?${params.toString()}`);
+                    }}
                 />
                 <MetricCard
                     title="Messages Sent"
@@ -285,9 +300,34 @@ export default function WhatsappDashboardPage() {
                             </ResponsiveContainer>
                         </div>
                         <div className="grid grid-cols-3 gap-4 mt-4">
-                            <SummaryPill label="Unique Leads Contacted" value={loading ? "..." : stats.uniqueSentCount} color="bg-purple-600" />
-                            <SummaryPill label="Messages Sent" value={loading ? "..." : stats.sentCount} color="bg-blue-600" />
-                            <SummaryPill label="Total Replies" value={loading ? "..." : stats.totalReplies} color="bg-emerald-600" />
+                            <SummaryPill
+                                label="Unique Leads Contacted"
+                                value={loading ? "..." : stats.uniqueSentCount}
+                                color="bg-purple-600"
+                                onClick={() => {
+                                    const params = new URLSearchParams();
+                                    if (dateRange?.from) params.set('from', startOfDay(dateRange.from).toISOString());
+                                    if (dateRange?.to || dateRange?.from) params.set('to', endOfDay(dateRange.to || dateRange.from).toISOString());
+                                    router.push(`/dashboard/whatsapp/leads?${params.toString()}`);
+                                }}
+                            />
+                            <SummaryPill
+                                label="Messages Sent"
+                                value={loading ? "..." : stats.sentCount}
+                                color="bg-blue-600"
+                            />
+                            <SummaryPill
+                                label="Total Replies"
+                                value={loading ? "..." : stats.totalReplies}
+                                color="bg-emerald-600"
+                                onClick={() => {
+                                    const params = new URLSearchParams();
+                                    params.set('status', 'Replied');
+                                    if (dateRange?.from) params.set('from', startOfDay(dateRange.from).toISOString());
+                                    if (dateRange?.to || dateRange?.from) params.set('to', endOfDay(dateRange.to || dateRange.from).toISOString());
+                                    router.push(`/dashboard/whatsapp/leads?${params.toString()}`);
+                                }}
+                            />
                         </div>
                     </CardContent>
                 </Card>
@@ -358,9 +398,12 @@ function MetricCard({ title, value, icon: Icon, theme, onClick }: any) {
     );
 }
 
-function SummaryPill({ label, value, color }: any) {
+function SummaryPill({ label, value, color, onClick }: any) {
     return (
-        <div className={`p-3 rounded-xl flex flex-col items-center justify-center text-white ${color} shadow-[0_1px_2px_rgba(0,0,0,0.04),0_4px_8px_rgba(0,0,0,0.06)]`}>
+        <div
+            onClick={onClick}
+            className={`p-3 rounded-xl flex flex-col items-center justify-center text-white ${color} shadow-[0_1px_2px_rgba(0,0,0,0.04),0_4px_8px_rgba(0,0,0,0.06)] ${onClick ? 'cursor-pointer hover:opacity-95 transition-all active:scale-[0.98]' : ''}`}
+        >
             <span className="text-xl font-black">{value}</span>
             <span className="text-[9px] uppercase font-bold opacity-90 text-center leading-tight tracking-wider">{label}</span>
         </div>

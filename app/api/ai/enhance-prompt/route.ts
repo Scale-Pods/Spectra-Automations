@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server';
 export async function POST(req: Request) {
     try {
         const body = await req.json();
-        const { prompt = '', model = 'gpt-image-1', aspect_ratio = '4:5', format = 'image' } = body;
+        const { prompt = '', model = 'gemini-3-pro-image', aspect_ratio = '4:5', format = 'image' } = body;
 
         const rawPrompt = prompt.trim();
         if (!rawPrompt) {

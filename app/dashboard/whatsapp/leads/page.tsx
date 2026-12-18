@@ -116,9 +116,23 @@ export default function WhatsappLeadsPage() {
     const [currentPage, setCurrentPage] = useState(1);
     const leadsPerPage = 10;
 
-    const [dateRange, setDateRange] = useState<any>({
-        from: subDays(new Date(), 7),
-        to: new Date(),
+    const [dateRange, setDateRange] = useState<any>(() => {
+        if (typeof window !== 'undefined') {
+            const sp = new URLSearchParams(window.location.search);
+            const f = sp.get('from');
+            const t = sp.get('to');
+            if (f) {
+                const fd = new Date(f);
+                const td = t ? new Date(t) : fd;
+                if (!isNaN(fd.getTime())) {
+                    return { from: fd, to: isNaN(td.getTime()) ? fd : td };
+                }
+            }
+        }
+        return {
+            from: subDays(new Date(), 7),
+            to: new Date(),
+        };
     });
 
     const fetchWaLeads = useCallback(async (from: Date, to: Date) => {
@@ -126,7 +140,10 @@ export default function WhatsappLeadsPage() {
         const fromISO = startOfDay(from).toISOString();
         const toISO = endOfDay(to).toISOString();
         try {
-            const res = await fetch(`/api/whatsapp-leads?from=${encodeURIComponent(fromISO)}&to=${encodeURIComponent(toISO)}`);
+            const res = await fetch(`/api/whatsapp-leads?from=${encodeURIComponent(fromISO)}&to=${encodeURIComponent(toISO)}&_t=${Date.now()}`, {
+                cache: 'no-store',
+                headers: { 'Pragma': 'no-cache', 'Cache-Control': 'no-cache' }
+            });
             if (res.ok) {
                 const data = await res.json();
                 const nr_wf = (data.nr_wf || []).map((l: any) => ({ ...l, source_loop: l.source_loop || "Intro" }));
@@ -173,7 +190,16 @@ export default function WhatsappLeadsPage() {
     const [activeFilters, setActiveFilters] = useState<{
         replyStatus: string[];
         loops: string[];
-    }>({ replyStatus: [], loops: [] });
+    }>(() => {
+        if (typeof window !== 'undefined') {
+            const sp = new URLSearchParams(window.location.search);
+            const st = sp.get('status') || sp.get('replyStatus');
+            if (st === 'Replied' || st === 'Sent') {
+                return { replyStatus: [st], loops: [] };
+            }
+        }
+        return { replyStatus: [], loops: [] };
+    });
 
     const resetFilters = useCallback(() => {
         setActiveFilters({ replyStatus: [], loops: [] });
@@ -190,8 +216,11 @@ export default function WhatsappLeadsPage() {
         });
     }, []);
 
-    const filteredLeads = useMemo(() => {
+    useEffect(() => {
         setCurrentPage(1);
+    }, [searchQuery, activeFilters, dateRange]);
+
+    const filteredLeads = useMemo(() => {
         return waLeads.filter(lead => {
             const waText = lead.WA_text || lead["WA_text"] || lead["W.P_1"] || lead["whatsapp_1"] || lead.latest_body;
             const hasWaContent = (waText && String(waText).trim() !== '' && String(waText).trim() !== 'null' && String(waText).trim() !== 'undefined') ||

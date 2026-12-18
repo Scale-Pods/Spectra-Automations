@@ -159,64 +159,17 @@ export interface StudioModelOption {
 }
 
 export const STUDIO_AI_MODELS: StudioModelOption[] = [
-    // OpenAI Models
+    // Google Models ("Nano Banana" family — Active & Verified)
     {
-        id: "gpt-image-1-mini",
-        name: "OpenAI · gpt-image-1-mini",
-        provider: "openai",
-        desc: "Cheapest OpenAI option. Good for quick drafts.",
-        priceEst: "~$0.008 (AED 0.03) / image (est.)",
-        priceUsd: 0.008,
-        priceAed: 0.03,
-        priceInr: 0.03,
-        maxVariants: 4
-    },
-    {
-        id: "gpt-image-1",
-        name: "OpenAI · gpt-image-1",
-        provider: "openai",
-        desc: "Reliable all-rounder. Strong at diagrams and clean graphic work.",
-        priceEst: "~$0.042 (AED 0.15) / image (est.)",
-        priceUsd: 0.042,
-        priceAed: 0.15,
-        priceInr: 0.15,
-        badge: "Popular",
-        maxVariants: 4
-    },
-    {
-        id: "gpt-image-1.5",
-        name: "OpenAI · gpt-image-1.5",
-        provider: "openai",
-        desc: "Between gpt-image-1 and the newest gpt-image-2.",
-        priceEst: "~$0.034 (AED 0.12) / image (est.)",
-        priceUsd: 0.034,
-        priceAed: 0.12,
-        priceInr: 0.12,
-        maxVariants: 4
-    },
-    {
-        id: "gpt-image-2",
-        name: "OpenAI · gpt-image-2",
-        provider: "openai",
-        desc: "OpenAI's newest image model — cheaper per token than gpt-image-1 despite being newer.",
-        priceEst: "~$0.032 (AED 0.12) / image (est.)",
-        priceUsd: 0.032,
-        priceAed: 0.12,
-        priceInr: 0.12,
-        badge: "Newest",
-        maxVariants: 4
-    },
-
-    // Google Models ("Nano Banana" family)
-    {
-        id: "gemini-2.5-flash-image",
-        name: "Google · Gemini 2.5 Flash Image",
+        id: "gemini-3-pro-image",
+        name: "Google · Gemini 3 Pro Image",
         provider: "google",
-        desc: "\"Nano Banana\" — the original. Google now recommends the Lite successor instead.",
-        priceEst: "~$0.039 (AED 0.14) / image (est.)",
-        priceUsd: 0.039,
-        priceAed: 0.14,
-        priceInr: 0.14,
+        desc: "\"Nano Banana Pro\" — highest quality in the family, up to 4K.",
+        priceEst: "~$0.134 (AED 0.49) / image (est.)",
+        priceUsd: 0.134,
+        priceAed: 0.49,
+        priceInr: 0.49,
+        badge: "Recommended · 4K",
         maxVariants: 1
     },
     {
@@ -228,31 +181,44 @@ export const STUDIO_AI_MODELS: StudioModelOption[] = [
         priceUsd: 0.034,
         priceAed: 0.12,
         priceInr: 0.12,
-        badge: "Recommended",
+        badge: "Fast & Low Cost",
         maxVariants: 1
     },
     {
         id: "gemini-3.1-flash-image",
         name: "Google · Gemini 3.1 Flash Image",
         provider: "google",
-        desc: "\"Nano Banana 2\" — newer and pricier than the Lite version above.",
+        desc: "\"Nano Banana 2\" — newer multimodal image generation & editing.",
         priceEst: "~$0.067 (AED 0.25) / image (est.)",
         priceUsd: 0.067,
         priceAed: 0.25,
         priceInr: 0.25,
         maxVariants: 1
     },
+
+    // OpenAI Models (GPT-Image-2.6 generation)
     {
-        id: "gemini-3-pro-image",
-        name: "Google · Gemini 3 Pro Image",
-        provider: "google",
-        desc: "\"Nano Banana Pro\" — best quality in the family, up to 4K.",
-        priceEst: "~$0.134 (AED 0.49) / image (est.)",
-        priceUsd: 0.134,
-        priceAed: 0.49,
-        priceInr: 0.49,
-        badge: "Up to 4K",
-        maxVariants: 1
+        id: "gpt-image-2.6-flare",
+        name: "OpenAI · gpt-image-2.6-flare",
+        provider: "openai",
+        desc: "OpenAI's fast 2.6 image model — optimized for rapid iteration and clean graphics.",
+        priceEst: "~$0.032 (AED 0.12) / image (est.)",
+        priceUsd: 0.032,
+        priceAed: 0.12,
+        priceInr: 0.12,
+        maxVariants: 4
+    },
+    {
+        id: "gpt-image-2.6-sunburst",
+        name: "OpenAI · gpt-image-2.6-sunburst",
+        provider: "openai",
+        desc: "OpenAI's flagship 2.6 image model — highest visual quality and prompt consistency.",
+        priceEst: "~$0.045 (AED 0.17) / image (est.)",
+        priceUsd: 0.045,
+        priceAed: 0.17,
+        priceInr: 0.17,
+        badge: "Newest",
+        maxVariants: 4
     }
 ];
 
@@ -321,7 +287,9 @@ export function calculateVideoJobCost(
 }
 
 export function getModelCost(modelId?: string) {
-    const found = STUDIO_AI_MODELS.find(m => m.id === modelId) || STUDIO_AI_MODELS[1]; // default gpt-image-1
+    const found = STUDIO_AI_MODELS.find(m => m.id === modelId)
+        || STUDIO_AI_MODELS.find(m => m.id === 'gemini-3-pro-image')
+        || STUDIO_AI_MODELS[0];
     return {
         priceUsd: found.priceUsd,
         priceAed: found.priceAed,
