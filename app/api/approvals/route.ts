@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin, supabase } from '@/lib/supabase';
 import { getCachedData, setCachedData, clearCache } from '@/lib/cache-utils';
+import { HANDOFF_COLUMNS, toHandoffState } from '@/lib/human-handoff';
 
 export const dynamic = 'force-dynamic';
 
@@ -124,10 +125,13 @@ export async function GET(request: NextRequest) {
         if (customerIds.length > 0) {
             const { data: custRows } = await db
                 .from('customers')
-                .select('id, eworks_customer_id, full_name, customer_name, email, phone_e164, address_line, city')
+                .select('id, eworks_customer_id, full_name, customer_name, email, phone_e164, address_line, city, ' + HANDOFF_COLUMNS)
                 .in('id', customerIds);
+            const handoffNow = Date.now();
             (custRows || []).forEach((c: any) => {
-                customersMap[c.id] = c;
+                // Active flag evaluated server-side; staff identity/notes are not exposed here.
+                const h = toHandoffState(c, handoffNow);
+                customersMap[c.id] = { ...c, handoff: { ...h, by: null, reason: null } };
             });
         }
 
@@ -198,6 +202,7 @@ export async function GET(request: NextRequest) {
             return {
                 ...a,
                 customer: cust,
+                human_handoff: cust?.handoff || null,
                 service_episode: ep,
                 resolved_service_name: resolvedServiceName,
                 resolved_proposed_total: resolvedProposedTotal !== null ? Number(resolvedProposedTotal) : null,

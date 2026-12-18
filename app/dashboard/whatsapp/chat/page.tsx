@@ -36,6 +36,7 @@ import { LMLoader } from "@/components/spectra-loader";
 import { DateRangePicker } from "@/components/ui/date-range-picker";
 import { subDays, startOfDay, endOfDay } from "date-fns";
 import { isTrueWpReply, getWpLeadDate } from "@/lib/reply-utils";
+import { HandoffBadge } from "@/components/dashboard/human-handoff";
 
 // --- Sorting & Activity Helpers ---
 const parseMsg = (raw: any): { date: Date | null, content: string } => {
@@ -1037,6 +1038,7 @@ function CustomerRow({ lead: leadRaw, onClick }: { lead: any; onClick: () => voi
             <td className="px-4 py-3">
                 <div className="block">
                     <div className="font-bold text-[var(--label-primary)] group-hover:text-emerald-700">{displayName}</div>
+                    {lead.human_handoff?.active && <HandoffBadge handoff={lead.human_handoff} hideWhenActive className="mt-1" />}
                     <div className="text-xs text-[var(--label-secondary)]">{displayPhone}</div>
                 </div>
             </td>

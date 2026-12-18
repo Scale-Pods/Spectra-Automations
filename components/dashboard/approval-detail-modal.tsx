@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { HandoffBadge, HandoffApprovalNotice } from "@/components/dashboard/human-handoff";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -328,6 +329,7 @@ export function ApprovalDetailModal({
                                 <Badge variant="outline" className={`text-xs font-bold border ${statusMeta.color}`}>
                                     {statusMeta.short}
                                 </Badge>
+                                <HandoffBadge handoff={approval.human_handoff} />
                                 {approval.review_channel && (
                                     <Badge variant="outline" className="text-[11px] font-semibold bg-slate-50 text-slate-700 border-slate-200 gap-1">
                                         {approval.review_channel === "GMAIL" ? <Mail className="h-3 w-3 text-rose-500" /> : <Monitor className="h-3 w-3 text-violet-600" />}
@@ -359,6 +361,7 @@ export function ApprovalDetailModal({
                         </div>
                     </div>
                 </DialogHeader>
+                <HandoffApprovalNotice handoff={approval.human_handoff} />
 
                 <div className="space-y-5 pt-2">
                     {/* Commercial Approval Pipeline Progress Bar (Read-Only) */}

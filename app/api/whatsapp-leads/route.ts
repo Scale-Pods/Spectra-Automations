@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { fetchMessages, groupMessagesByRecipient } from '@/lib/messages-data';
 import { supabaseAdmin } from '@/lib/supabase';
-import { getCachedData, setCachedData } from '@/lib/cache-utils';
+import { toHandoffState } from '@/lib/human-handoff';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,15 +15,7 @@ export async function GET(request: NextRequest) {
         const fromDate = fromParam ? new Date(fromParam) : undefined;
         const toDate = toParam ? new Date(toParam) : undefined;
 
-        const cacheKey = `wa-leads:${search || 'all'}:${fromDate?.toISOString() || 'none'}:${toDate?.toISOString() || 'none'}`;
-        const cached = getCachedData<any>(cacheKey);
-        if (cached) {
-            return NextResponse.json(cached, {
-                headers: { 'Cache-Control': 'public, s-maxage=30, stale-while-revalidate=60' }
-            });
-        }
-
-        // Query messages for WHATSAPP channel with date range
+        // Query messages for WHATSAPP channel with date range (live, no stale server cache)
         const { messages: rawMessages } = await fetchMessages({
             channel: 'WHATSAPP',
             search: search || undefined,
@@ -46,8 +38,9 @@ export async function GET(request: NextRequest) {
         // Also query customers table to join customer data if available (select lean columns only)
         const { data: customerRows } = await supabaseAdmin
             .from('customers')
-            .select('id, full_name, customer_name, phone_e164, eworks_customer_id, email, city, address_line, total_job_count, total_invoiced_value, latest_quoted_service_category');
+            .select('id, full_name, customer_name, phone_e164, eworks_customer_id, email, city, address_line, total_job_count, total_invoiced_value, latest_quoted_service_category, human_handoff_mode, human_handoff_until');
 
+        const handoffNow = Date.now();
         const customersMap = new Map<string, any>();
         (customerRows || []).forEach(c => {
             if (c.id) customersMap.set(c.id, c);
@@ -112,6 +105,7 @@ export async function GET(request: NextRequest) {
                 total_job_count: matchedCust?.total_job_count || 0,
                 total_invoiced_value: matchedCust?.total_invoiced_value || 0,
                 category: matchedCust?.latest_quoted_service_category || 'General Service',
+                human_handoff: matchedCust ? toHandoffState(matchedCust, handoffNow) : null,
                 raw_payload: lead.raw_payload_parsed,
                 messages: lead.messages,
                 _source_table: 'messages'
@@ -137,10 +131,12 @@ export async function GET(request: NextRequest) {
             messages
         };
 
-        setCachedData(cacheKey, responsePayload);
-
         return NextResponse.json(responsePayload, {
-            headers: { 'Cache-Control': 'public, s-maxage=30, stale-while-revalidate=60' }
+            headers: {
+                'Cache-Control': 'no-cache, no-store, must-revalidate, max-age=0',
+                'Pragma': 'no-cache',
+                'Expires': '0',
+            }
         });
     } catch (error: any) {
         console.error('Error in whatsapp-leads API route:', error);

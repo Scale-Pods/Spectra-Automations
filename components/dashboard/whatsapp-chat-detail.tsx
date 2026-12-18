@@ -16,6 +16,7 @@ import {
 import { ConsolidatedLead } from "@/lib/leads-utils";
 import { useData } from "@/context/DataContext";
 import { FollowUpBossButton } from "@/components/ui/followup-boss-button";
+import { HandoffControls } from "@/components/dashboard/human-handoff";
 
 import { parseMsgDate, cleanMessageContent } from "@/lib/reply-utils";
 import { ChatAttachmentPreview, MessageAttachment } from "@/components/chat/chat-attachment-preview";
@@ -492,7 +493,12 @@ export function WhatsAppChatDetail({ customerId, onClose, initialLead }: WhatsAp
                         )}
                     </div>
                 </div>
-                <div className="flex items-center gap-2 pr-12">
+                <div className="flex items-center gap-2 pr-12 flex-wrap justify-end">
+                    <HandoffControls
+                        customerId={(lead as any).customer_id || (lead as any).id || customerId}
+                        phone={lead.phone}
+                        email={lead.email}
+                    />
                     <FollowUpBossButton lead={lead} variant="button" />
                     <Button
                         variant="default"
