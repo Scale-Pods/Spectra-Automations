@@ -3,7 +3,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
-import { LayoutDashboard, Mail, MessageCircle, Mic, LogOut, ChevronDown, Wallet, BarChart2, Users, Send, Key, ExternalLink, Smartphone, Activity, Briefcase, Sparkles, Megaphone, ShieldCheck } from "lucide-react";
+import { LayoutDashboard, Mail, MessageCircle, Mic, LogOut, ChevronDown, Wallet, BarChart2, Users, Send, Key, ExternalLink, Smartphone, Activity, Briefcase, Sparkles, Megaphone, ShieldCheck, FileEdit, ListChecks } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useState, useEffect } from "react";
 import {
@@ -112,6 +112,8 @@ function DashboardContent({
                 { title: "Ads Manager", href: "/dashboard/ads-manager", icon: Megaphone },
                 { title: "eWorks Operations", href: "/dashboard/eworks", icon: Briefcase },
                 { title: "Team Approvals", href: "/dashboard/approvals", icon: ShieldCheck },
+                { title: "Outreach Messages", href: "/dashboard/outreach", icon: FileEdit },
+                { title: "Outreach Leads", href: "/dashboard/outreach/leads", icon: ListChecks },
                 { title: "Email Marketing", href: "/dashboard/email", icon: Mail },
                 { title: "WhatsApp CRM", href: "/dashboard/whatsapp", icon: MessageCircle },
                 { title: "Credentials", href: "/dashboard/credentials", icon: Key },

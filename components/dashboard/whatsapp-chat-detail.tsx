@@ -17,6 +17,7 @@ import { ConsolidatedLead } from "@/lib/leads-utils";
 import { useData } from "@/context/DataContext";
 import { FollowUpBossButton } from "@/components/ui/followup-boss-button";
 import { HandoffControls } from "@/components/dashboard/human-handoff";
+import { StaffChat } from "@/components/dashboard/staff-chat";
 
 import { parseMsgDate, cleanMessageContent } from "@/lib/reply-utils";
 import { ChatAttachmentPreview, MessageAttachment } from "@/components/chat/chat-attachment-preview";
@@ -143,6 +144,7 @@ export function WhatsAppChatDetail({ customerId, onClose, initialLead }: WhatsAp
     const [messages, setMessages] = useState<any[]>([]);
     const [attachments, setAttachments] = useState<MessageAttachment[]>([]);
     const [copied, setCopied] = useState(false);
+    const [view, setView] = useState<"timeline" | "staff">("timeline");
 
     const handleCopyLink = () => {
         if (!lead && !customerId) return;
@@ -517,11 +519,34 @@ export function WhatsAppChatDetail({ customerId, onClose, initialLead }: WhatsAp
                 {/* Chat timeline */}
                 <div className="lg:col-span-2 flex flex-col bg-[var(--glass-fill)] border border-[var(--separator)] rounded-xl shadow-[0_1px_2px_rgba(0,0,0,0.04),0_4px_8px_rgba(0,0,0,0.06)] overflow-hidden h-full min-h-0">
                     <div className="bg-[var(--glass-fill)] border-b border-[var(--separator)] p-3 px-4 flex justify-between items-center shrink-0">
-                        <h3 className="text-xs font-bold text-[var(--label-tertiary)] uppercase tracking-wider">Conversation Timeline</h3>
-                        <div className="text-[10px] text-[var(--label-tertiary)] font-bold">{messages.length} Messages</div>
+                        <div className="flex items-center gap-1.5">
+                            {([["timeline", "Conversation Timeline"], ["staff", "Staff Chat"]] as const).map(([key, label]) => (
+                                <button
+                                    key={key}
+                                    type="button"
+                                    onClick={() => setView(key)}
+                                    className={`rounded-full border px-3 py-1 text-[11px] font-bold uppercase tracking-wider ${
+                                        view === key
+                                            ? "bg-slate-900 border-slate-900 text-white"
+                                            : "bg-white border-slate-300 text-slate-700 hover:bg-slate-100"
+                                    }`}
+                                >
+                                    {label}
+                                </button>
+                            ))}
+                        </div>
+                        {view === "timeline" && <div className="text-[10px] text-[var(--label-tertiary)] font-bold">{messages.length} Messages</div>}
                     </div>
 
-                    <div className="flex-1 overflow-y-auto p-4 space-y-6 min-h-0">
+                    {view === "staff" && (
+                        <StaffChat
+                            customerId={(lead as any).customer_id || (lead as any).handoff_customer_id || (lead as any).id || customerId}
+                            phone={lead.phone}
+                            email={lead.email}
+                        />
+                    )}
+
+                    <div className={`flex-1 overflow-y-auto p-4 space-y-6 min-h-0 ${view === "staff" ? "hidden" : ""}`}>
                         {messagesWithAttachments.length === 0 ? (
                             <div className="h-full flex flex-col items-center justify-center text-[var(--label-tertiary)] space-y-2">
                                 <MessageSquare className="h-10 w-10 opacity-20" />
