@@ -2,10 +2,10 @@
 
 import React, { useState } from "react";
 import { Banner, Btn, ConfirmDialog, inputCls } from "@/components/outreach/ui";
-import { isAccessDenied, outreachCall } from "@/lib/outreach-api";
+import { denyMsg, isAccessDenied, outreachCall } from "@/lib/outreach-api";
 
 function failText(res: any): string {
-    if (isAccessDenied(res)) return "You don't have access to change outreach.";
+    if (isAccessDenied(res)) return denyMsg(res);
     if (res.error_code === "STATE_CHANGED") return "Someone else just changed this lead. Reload and try again.";
     if (res.error_code === "LEAD_NOT_IN_TEST_LIST") return "While testing, live stop and resume only work on the test lead.";
     if (res.error_code === "CONTROLS_NOT_INSTALLED") return "Outreach controls are not installed yet (database migration pending).";

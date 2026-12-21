@@ -31,6 +31,11 @@ export function isAccessDenied(r: ApiFail) {
     return r.error_code === 'UNAUTHORIZED_REVIEWER' || r.error_code === 'REVIEWER_REQUIRED' || r.status === 401 || r.status === 403;
 }
 
+/** Access-denied text that includes the server's reason, so it is easy to diagnose. */
+export function denyMsg(r: ApiFail) {
+    return `You don't have access (${r.error_code}${r.status ? `, HTTP ${r.status}` : ''}): ${r.message}`;
+}
+
 /** "SEQ_WINBACK_DORMANT_180" -> "Winback dormant 180" */
 export function readableSequence(id: string): string {
     const t = id.replace(/^SEQ_/, '').replace(/_/g, ' ').toLowerCase();

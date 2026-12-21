@@ -6,7 +6,7 @@ import { Banner, Btn, Chip, Skeleton, inputCls } from "@/components/outreach/ui"
 import { LeadDrawer } from "@/components/outreach/lead-drawer";
 import { LeadActionDialog, SequenceSwitchDialog } from "@/components/outreach/lead-actions";
 import { StepEditor } from "@/components/outreach/step-editor";
-import { ApiFail, fmtDate, isAccessDenied, outreachCall, readableSequence } from "@/lib/outreach-api";
+import { ApiFail, fmtDate, isAccessDenied, denyMsg, outreachCall, readableSequence } from "@/lib/outreach-api";
 
 const STATUS_LABEL: Record<string, string> = {
     QUEUED: "Queued", WAITING: "Waiting", SENDING: "Sending", IN_EMAIL_CAMPAIGN: "In email campaign",
@@ -81,7 +81,7 @@ export function LeadsScreen() {
             page_size: 50,
         });
         setTableLoading(false);
-        if (!res.ok) return setTableFail(isAccessDenied(res) ? "You don't have access to outreach." : res.message);
+        if (!res.ok) return setTableFail(isAccessDenied(res) ? denyMsg(res) : res.message);
         setRows(res.leads || []);
         setMeta({ total: res.total ?? 0, pages: res.pages ?? 1 });
     }, [selected, mode, statusFilter, heldFilter, debounced, page]);
@@ -118,7 +118,7 @@ export function LeadsScreen() {
     if (fail)
         return (
             <div className="space-y-2">
-                <Banner>{isAccessDenied(fail) ? "You don't have access to outreach." : fail.error_code === "CONTROLS_NOT_INSTALLED" ? "Outreach controls are not installed yet (database migration pending)." : fail.message}</Banner>
+                <Banner>{isAccessDenied(fail) ? denyMsg(fail) : fail.error_code === "CONTROLS_NOT_INSTALLED" ? "Outreach controls are not installed yet (database migration pending)." : fail.message}</Banner>
                 {!isAccessDenied(fail) && <Btn onClick={() => { setLoading(true); loadOverview(); }}>Retry</Btn>}
             </div>
         );

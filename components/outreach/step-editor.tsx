@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Banner, Btn, Chip, ConfirmDialog, Skeleton, inputCls } from "@/components/outreach/ui";
-import { ApiFail, fmtDate, isAccessDenied, outreachCall, readableSequence, validateEmail, validateWhatsapp } from "@/lib/outreach-api";
+import { ApiFail, fmtDate, isAccessDenied, denyMsg, outreachCall, readableSequence, validateEmail, validateWhatsapp } from "@/lib/outreach-api";
 import { sanitizeHtml } from "@/lib/sanitize-html";
 
 const KNOWN_FIELDS = [
@@ -165,7 +165,7 @@ export function StepEditor({ id, onClose, onChanged }: { id: string; onClose: ()
             if (first) refs.current[first]?.focus();
             return;
         }
-        setToast(isAccessDenied(res) ? "You don't have access to edit outreach messages." : res.message);
+        setToast(isAccessDenied(res) ? denyMsg(res) : res.message);
     };
 
     const doSave = async () => {
@@ -251,7 +251,7 @@ export function StepEditor({ id, onClose, onChanged }: { id: string; onClose: ()
                     </div>
                 ) : fail ? (
                     <div className="space-y-3">
-                        <Banner>{isAccessDenied(fail) ? "You don't have access to edit outreach messages." : fail.message}</Banner>
+                        <Banner>{isAccessDenied(fail) ? denyMsg(fail) : fail.message}</Banner>
                         {!isAccessDenied(fail) && <Btn onClick={load}>Retry</Btn>}
                     </div>
                 ) : row ? (

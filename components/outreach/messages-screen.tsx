@@ -5,7 +5,7 @@ import { Search, RefreshCw, Upload } from "lucide-react";
 import { Banner, Btn, Chip, Skeleton, inputCls } from "@/components/outreach/ui";
 import { StepEditor } from "@/components/outreach/step-editor";
 import { PushDialog } from "@/components/outreach/push-dialog";
-import { ApiFail, fmtDate, isAccessDenied, outreachCall, readableSequence } from "@/lib/outreach-api";
+import { ApiFail, fmtDate, isAccessDenied, denyMsg, outreachCall, readableSequence } from "@/lib/outreach-api";
 
 export function MessagesScreen() {
     const [channel, setChannel] = useState<"whatsapp" | "email">("whatsapp");
@@ -51,7 +51,7 @@ export function MessagesScreen() {
 
             {fail ? (
                 <div className="space-y-2">
-                    <Banner>{isAccessDenied(fail) ? "You don't have access to edit outreach messages." : fail.message}</Banner>
+                    <Banner>{isAccessDenied(fail) ? denyMsg(fail) : fail.message}</Banner>
                     {!isAccessDenied(fail) && <Btn onClick={load}>Retry</Btn>}
                 </div>
             ) : loading ? (

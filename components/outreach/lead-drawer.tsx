@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Banner, Btn, Chip, Skeleton } from "@/components/outreach/ui";
 import { LeadActionDialog } from "@/components/outreach/lead-actions";
-import { ApiFail, fmtDate, isAccessDenied, outreachCall } from "@/lib/outreach-api";
+import { ApiFail, fmtDate, isAccessDenied, denyMsg, outreachCall } from "@/lib/outreach-api";
 
 const PLAN_TONE: Record<string, "green" | "blue" | "slate"> = { DONE: "green", CURRENT: "blue", LATER: "slate", NOT_STARTED: "slate" };
 
@@ -54,7 +54,7 @@ export function LeadDrawer({
                     <div className="space-y-2"><Skeleton className="h-10" /><Skeleton className="h-40" /></div>
                 ) : fail ? (
                     <div className="space-y-2">
-                        <Banner>{isAccessDenied(fail) ? "You don't have access to outreach." : fail.message}</Banner>
+                        <Banner>{isAccessDenied(fail) ? denyMsg(fail) : fail.message}</Banner>
                         {!isAccessDenied(fail) && <Btn onClick={load}>Retry</Btn>}
                     </div>
                 ) : lead ? (

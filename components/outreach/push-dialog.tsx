@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Banner, Btn, Skeleton, inputCls } from "@/components/outreach/ui";
-import { isAccessDenied, outreachCall } from "@/lib/outreach-api";
+import { denyMsg, isAccessDenied, outreachCall } from "@/lib/outreach-api";
 
 /** Section 2.4: dry run first, then "Push live" behind a typed confirmation. */
 export function PushDialog({ campaignId, onClose, onPushed }: { campaignId: string; onClose: () => void; onPushed: () => void }) {
@@ -28,7 +28,7 @@ export function PushDialog({ campaignId, onClose, onPushed }: { campaignId: stri
                     res.error_code === "PUSH_NOT_CONFIGURED"
                         ? "Pushing isn't set up yet."
                         : isAccessDenied(res)
-                          ? "You don't have access to edit outreach messages."
+                          ? denyMsg(res)
                           : res.message,
                 report: (res as any).copy_push,
             });

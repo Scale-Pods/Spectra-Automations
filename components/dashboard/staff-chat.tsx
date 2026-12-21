@@ -301,7 +301,7 @@ export function StaffChat({
             <div className="flex-1 flex flex-col items-center justify-center gap-3 p-6 text-center">
                 <AlertCircle className="h-6 w-6 text-rose-500" />
                 <p className="text-sm text-slate-700 max-w-sm">
-                    {denied ? "You don't have access to staff chat." : loadError.message}
+                    {denied ? `You don't have access to staff chat (${loadError.error_code}): ${loadError.message}` : loadError.message}
                 </p>
                 {!denied && (
                     <button
