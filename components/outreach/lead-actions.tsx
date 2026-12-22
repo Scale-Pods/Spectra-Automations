@@ -68,7 +68,7 @@ export function LeadActionDialog({
                     ? "WhatsApp and email outreach stop for this lead. Replies from the customer are still answered as usual."
                     : "Outreach starts again for this lead."
             }
-            confirmLabel={result ? "Done" : dry ? (stop ? "Confirm stop" : "Confirm resume") : "Check what will happen"}
+            confirmLabel={result ? "Done" : dry ? (stop ? "Confirm stop" : "Confirm resume") : stop ? "Review & stop" : "Review & resume"}
             danger={stop && !!dry}
             busy={busy !== null}
             confirmDisabled={!reasonOk || (!!dry && dry.live_allowed === false && !result)}
@@ -91,6 +91,7 @@ export function LeadActionDialog({
                         />
                     </div>
                 )}
+                {!dry && !result && <p className="text-[11px] text-slate-500">Nothing changes yet. You will see exactly what will happen, then confirm.</p>}
                 {dry && !result && (
                     <div className="space-y-2 text-xs text-slate-700">
                         <Banner tone="blue">{dry.effect}</Banner>
@@ -155,7 +156,7 @@ export function SequenceSwitchDialog({
             open
             title={pause ? "Pause this sequence?" : "Switch this sequence on?"}
             body={pause ? "No new leads start it and leads in it stop moving. The Instantly campaign itself is not paused." : "Leads carry on from where they were."}
-            confirmLabel={result ? "Done" : dry ? (pause ? "Confirm pause" : "Confirm switch on") : "Check what will happen"}
+            confirmLabel={result ? "Done" : dry ? (pause ? "Confirm pause" : "Confirm switch on") : pause ? "Review & pause" : "Review & switch on"}
             danger={pause && !!dry}
             busy={busy}
             confirmDisabled={!reasonOk}

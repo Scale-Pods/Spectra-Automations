@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { format, subDays, subMonths, subYears, startOfMonth, endOfMonth, startOfDay } from "date-fns"
+import { format, subDays, subMonths, subYears, startOfMonth, endOfMonth, startOfDay, isSameDay } from "date-fns"
 import { Calendar as CalendarIcon } from "lucide-react"
 import { DateRange } from "react-day-picker"
 
@@ -17,6 +17,23 @@ import {
 export interface DateRangePickerProps extends React.HTMLAttributes<HTMLDivElement> {
     value?: DateRange;
     onUpdate?: (values: { range: DateRange | undefined, label?: string }) => void;
+}
+
+/** Which preset (if any) the given range corresponds to, so the list highlights what is really applied. */
+function presetLabelFor(range?: DateRange): string | undefined {
+    if (!range?.from) return undefined;
+    const today = new Date();
+    const candidates: [string, Date, Date][] = [
+        ["Today", startOfDay(today), today],
+        ["Last 7 days", startOfDay(subDays(today, 7)), today],
+        ["Last 30 days", startOfDay(subDays(today, 30)), today],
+        ["This Month", startOfDay(startOfMonth(today)), endOfMonth(today)],
+        ["Last 3 Months", startOfDay(subMonths(today, 3)), today],
+        ["Last 6 Months", startOfDay(subMonths(today, 6)), today],
+        ["Last 1 year", startOfDay(subYears(today, 1)), today],
+    ];
+    const hit = candidates.find(([, f, t]) => isSameDay(f, range.from!) && isSameDay(t, range.to ?? range.from!));
+    return hit ? hit[0] : "Custom Range";
 }
 
 export function DateRangePicker({
@@ -48,6 +65,7 @@ export function DateRangePicker({
     React.useEffect(() => {
         if (open) {
             setTempDate(date)
+            setTempLabel(presetLabelFor(date))
         }
     }, [open, date])
 

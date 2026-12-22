@@ -142,10 +142,20 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     const lastCallParams = useRef<string | null>(null);
     const lastVoiceMetricsParams = useRef<string | null>(null);
 
+    // Only the newest request may update the screen; a slow older one (e.g. the previous date range) is ignored.
+    const leadsSeq = useRef(0);
+    const masterSeq = useRef(0);
+    const whatsappSeq = useRef(0);
+    // The date range the user last chose, so background refreshes keep it instead of dropping back to 7 days.
+    const leadsRange = useRef<{ from: Date; to: Date } | null>(null);
+
     const fetchLeads = useCallback(async (params?: { from?: Date; to?: Date; force?: boolean }) => {
         const now = new Date();
-        const fromDate = params?.from ? startOfDay(params.from) : subDays(startOfDay(now), 7);
-        const toDate = params?.to ? endOfDay(params.to) : endOfDay(now);
+        const keepRange = !params?.from && !params?.to && params?.force && leadsRange.current;
+        const fromDate = keepRange ? leadsRange.current!.from : params?.from ? startOfDay(params.from) : subDays(startOfDay(now), 7);
+        const toDate = keepRange ? leadsRange.current!.to : params?.to ? endOfDay(params.to) : endOfDay(now);
+        leadsRange.current = { from: fromDate, to: toDate };
+        const mySeq = ++leadsSeq.current;
 
         const query = new URLSearchParams({
             from: fromDate.toISOString(),
@@ -169,15 +179,16 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
                 throw new Error(`Failed to fetch leads (${response.status})`);
             }
             const data = await response.json();
+            if (mySeq !== leadsSeq.current) return; // a newer range was requested meanwhile
             const consolidated = consolidateLeads(data);
             setLeads(consolidated);
             hasLeads.current = true;
         } catch (err: any) {
             console.error('DataProvider leads fetch error:', err);
-            setError(err.message);
+            if (mySeq === leadsSeq.current) setError(err.message);
             lastLeadsParams.current = null;
         } finally {
-            setLoadingLeads(false);
+            if (mySeq === leadsSeq.current) setLoadingLeads(false);
         }
     }, [leads.length]);
 
@@ -302,12 +313,14 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
                 return;
             }
 
+            const mySeq = ++masterSeq.current;
             setLoadingMasterMetrics(true);
             lastMasterMetricsParams.current = currentQuery;
 
             const response = await fetch(`/api/metrics/master?${currentQuery}`);
             if (response.ok) {
                 const data: MasterMetrics = await response.json();
+                if (mySeq !== masterSeq.current) return;
                 setMasterMetrics(data);
                 hasMasterMetrics.current = true;
             } else {
@@ -340,12 +353,14 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
                 return;
             }
 
+            const mySeq = ++whatsappSeq.current;
             setLoadingWhatsappMetrics(true);
             lastWhatsappMetricsParams.current = currentQuery;
 
             const response = await fetch(`/api/metrics/whatsapp?${currentQuery}`);
             if (response.ok) {
                 const data: WhatsappMetrics = await response.json();
+                if (mySeq !== whatsappSeq.current) return;
                 setWhatsappMetrics(data);
                 hasWhatsappMetrics.current = true;
             } else {

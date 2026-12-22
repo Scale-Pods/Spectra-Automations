@@ -18,6 +18,18 @@ const HELD_LABEL: Record<string, string> = {
 };
 /** Any value as plain text, so an unexpected object from the API can never break the page. */
 const T = (v: any): string => (v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v));
+/** WhatsApp status can arrive as a JSON string; show it as a short sentence instead of raw JSON. */
+function waText(v: any): string {
+    let o = v;
+    if (typeof v === "string" && v.trim().startsWith("{")) {
+        try { o = JSON.parse(v); } catch { return v; }
+    }
+    if (o && typeof o === "object") {
+        const parts = [o.step != null ? `step ${T(o.step)}` : "", T(o.status).toLowerCase(), o.sent_at ? fmtDate(o.sent_at) : ""].filter(Boolean);
+        return parts.length ? parts.join(", ") : T(v);
+    }
+    return T(v);
+}
 const seqName = (x: any) => readableSequence(T(x));
 
 const STATUS_TONE: Record<string, any> = {
@@ -292,16 +304,16 @@ export function LeadsScreen() {
                                                     {l.held_reason && <Chip tone={l.held_reason === "STOPPED" ? "red" : "amber"} title={l.held_text}>{HELD_LABEL[l.held_reason] || T(l.held_reason)}</Chip>}
                                                 </div>
                                             </td>
-                                            <td className="px-3 py-2.5">
+                                            <td className="px-3 py-2.5 max-w-[260px] whitespace-normal break-words">
                                                 {l.last_event ? `${l.last_event.channel === "whatsapp" ? "WhatsApp" : "Email"} step ${T(l.last_event.step)} ${T(l.last_event.status).toLowerCase()}, ${fmtDate(l.last_event.at)}` : "—"}
-                                                {l.whatsapp_status && <div className="text-slate-400">WhatsApp: {T(l.whatsapp_status)}</div>}
+                                                {l.whatsapp_status && <div className="text-slate-400">WhatsApp: {waText(l.whatsapp_status)}</div>}
                                             </td>
                                             <td className="px-3 py-2.5 whitespace-nowrap">
                                                 {l.next_due_at ? fmtDate(l.next_due_at) : "—"}
                                                 {l.next_step && <div className="text-slate-400">Step {T(l.next_step.step)} · {T(l.next_step.day_label)}</div>}
                                             </td>
-                                            <td className="px-3 py-2.5 max-w-[260px]">
-                                                <div className="line-clamp-2" title={l.why ? JSON.stringify(l.why, null, 1) : undefined}>{T(l.why?.summary) || "—"}</div>
+                                            <td className="px-3 py-2.5 max-w-[260px] whitespace-normal break-words">
+                                                <div className="line-clamp-2 break-words" title={l.why ? JSON.stringify(l.why, null, 1) : undefined}>{T(l.why?.summary) || "—"}</div>
                                             </td>
                                             <td className="px-3 py-2.5 whitespace-nowrap">
                                                 <div className="flex gap-1.5">
