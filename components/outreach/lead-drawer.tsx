@@ -1,5 +1,6 @@
 "use client";
 
+import { WhyDetails } from "@/components/outreach/why-card";
 import React, { useCallback, useEffect, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Banner, Btn, Chip, Skeleton } from "@/components/outreach/ui";
@@ -131,7 +132,8 @@ export function LeadDrawer({
 
                         <section>
                             <h4 className="text-[10px] font-bold uppercase text-slate-500 mb-2">Why this lead is here</h4>
-                            <p className="text-xs">{lead.why?.summary || "—"}</p>
+                            {lead.why?.summary && <p className="mb-2 text-xs text-slate-700">{lead.why.summary}</p>}
+                            <div className="rounded-xl border border-slate-200 bg-white p-3"><WhyDetails why={lead.why} /></div>
                             {(lead.decision_log || []).length > 0 && (
                                 <details className="mt-2">
                                     <summary className="text-xs font-bold cursor-pointer">History of decisions ({lead.decision_log.length})</summary>

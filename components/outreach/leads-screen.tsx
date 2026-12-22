@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { RefreshCw, Search } from "lucide-react";
 import { Banner, Btn, Chip, Skeleton, SafeBoundary, inputCls } from "@/components/outreach/ui";
+import { WhyCell } from "@/components/outreach/why-card";
 import { LeadDrawer } from "@/components/outreach/lead-drawer";
 import { LeadActionDialog, SequenceSwitchDialog } from "@/components/outreach/lead-actions";
 import { StepEditor } from "@/components/outreach/step-editor";
@@ -313,7 +314,7 @@ export function LeadsScreen() {
                                                 {l.next_step && <div className="text-slate-400">Step {T(l.next_step.step)} · {T(l.next_step.day_label)}</div>}
                                             </td>
                                             <td className="px-3 py-2.5 max-w-[260px] whitespace-normal break-words">
-                                                <div className="line-clamp-2 break-words" title={l.why ? JSON.stringify(l.why, null, 1) : undefined}>{T(l.why?.summary) || "—"}</div>
+                                                <WhyCell why={l.why} />
                                             </td>
                                             <td className="px-3 py-2.5 whitespace-nowrap">
                                                 <div className="flex gap-1.5">
