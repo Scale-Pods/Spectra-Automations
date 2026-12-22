@@ -3,6 +3,8 @@
 import React, { useState, useEffect } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { HandoffBadge, HandoffControls } from "@/components/dashboard/human-handoff";
+import { StaffChat } from "@/components/dashboard/staff-chat";
+import { ChatViewTabs } from "@/components/dashboard/staff-chat-tabs";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -149,6 +151,12 @@ export function ApprovalDetailModal({
     const [showRejectInput, setShowRejectInput] = useState<boolean>(false);
     const [submittingAction, setSubmittingAction] = useState<string | null>(null);
     const [modalCooldownSeconds, setModalCooldownSeconds] = useState<number>(0);
+    const [alreadyProcessed, setAlreadyProcessed] = useState(false);
+    const [panel, setPanel] = useState<"timeline" | "staff">("timeline");
+    React.useEffect(() => {
+        setAlreadyProcessed(false);
+        setPanel("timeline");
+    }, [approval?.id]);
     const [modalFeedback, setModalFeedback] = useState<{
         type: "success" | "info" | "error";
         message: string;
@@ -243,6 +251,7 @@ export function ApprovalDetailModal({
         try {
             const res: ApprovalActionResult = await executeApprovalAction(payload);
             if (res.action_executed === "NO_OP_ALREADY_PROCESSED") {
+                setAlreadyProcessed(true);
                 setModalFeedback({
                     type: "info",
                     message: "Notice: This proposal was already approved via Email/Frontend.",
@@ -369,7 +378,22 @@ export function ApprovalDetailModal({
                     initial={approval.human_handoff}
                 />
 
-                <div className="space-y-5 pt-2">
+                <div className="flex items-center justify-between pt-3">
+                    <ChatViewTabs view={panel} onChange={setPanel} timelineLabel="Approval Details" />
+                    {panel === "staff" && <span className="text-[11px] text-slate-500">Pause AI above, then reply to the customer from here.</span>}
+                </div>
+
+                {panel === "staff" && (
+                    <div className="mt-3 flex h-[58vh] flex-col overflow-hidden rounded-xl border border-slate-200">
+                        <StaffChat
+                            customerId={approval.customer_id}
+                            phone={approval.customer_phone || approval.customer?.phone_e164}
+                            email={approval.customer_email || approval.customer?.email}
+                        />
+                    </div>
+                )}
+
+                <div className={`space-y-5 pt-2 ${panel === "staff" ? "hidden" : ""}`}>
                     {/* Commercial Approval Pipeline Progress Bar (Read-Only) */}
                     <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80">
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -632,7 +656,7 @@ export function ApprovalDetailModal({
                                             size="sm"
                                             variant="outline"
                                             className="h-7 text-xs"
-                                            disabled={submittingAction !== null || modalCooldownSeconds > 0}
+                                            disabled={submittingAction !== null || modalCooldownSeconds > 0 || alreadyProcessed}
                                             onClick={() => setShowRejectInput(false)}
                                         >
                                             Cancel
@@ -640,7 +664,7 @@ export function ApprovalDetailModal({
                                         <Button
                                             size="sm"
                                             className="h-7 text-xs bg-rose-700 hover:bg-rose-800 text-white font-bold"
-                                            disabled={submittingAction !== null || modalCooldownSeconds > 0}
+                                            disabled={submittingAction !== null || modalCooldownSeconds > 0 || alreadyProcessed}
                                             onClick={() => handleModalAction("REJECT_QUOTE", { reason: rejectReason })}
                                         >
                                             {submittingAction === "REJECT_QUOTE"
@@ -666,7 +690,7 @@ export function ApprovalDetailModal({
                             <div className="flex flex-wrap items-center gap-2 pt-1">
                                 <Button
                                     size="sm"
-                                    disabled={submittingAction !== null || modalCooldownSeconds > 0}
+                                    disabled={submittingAction !== null || modalCooldownSeconds > 0 || alreadyProcessed}
                                     onClick={() => handleModalAction("APPROVE_QUOTE", { price: Number(modalPrice), date: modalSchedule, time: modalSchedule, notes: modalNotes })}
                                     className="h-8 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg gap-1.5"
                                 >
@@ -682,7 +706,7 @@ export function ApprovalDetailModal({
                                 <Button
                                     size="sm"
                                     variant="outline"
-                                    disabled={submittingAction !== null || modalCooldownSeconds > 0}
+                                    disabled={submittingAction !== null || modalCooldownSeconds > 0 || alreadyProcessed}
                                     onClick={() => handleModalAction("REVISE_QUOTE", { price: Number(modalPrice), notes: modalNotes })}
                                     className="h-8 text-xs font-bold bg-white text-blue-700 border-blue-300 hover:bg-blue-50 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg gap-1.5"
                                 >
@@ -699,7 +723,7 @@ export function ApprovalDetailModal({
                                     <Button
                                         size="sm"
                                         variant="ghost"
-                                        disabled={submittingAction !== null || modalCooldownSeconds > 0}
+                                        disabled={submittingAction !== null || modalCooldownSeconds > 0 || alreadyProcessed}
                                         onClick={() => setShowRejectInput(true)}
                                         className="h-8 text-xs text-rose-700 hover:bg-rose-50 disabled:opacity-50 disabled:cursor-not-allowed ml-auto"
                                     >
@@ -742,7 +766,7 @@ export function ApprovalDetailModal({
                                 />
                                 <Button
                                     size="sm"
-                                    disabled={submittingAction !== null || modalCooldownSeconds > 0}
+                                    disabled={submittingAction !== null || modalCooldownSeconds > 0 || alreadyProcessed}
                                     onClick={() => handleModalAction("AUTHORIZE_JOB", { approved_date: modalSchedule, notes: modalNotes })}
                                     className="h-9 text-xs font-bold bg-purple-600 hover:bg-purple-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg shadow-sm gap-1.5"
                                 >

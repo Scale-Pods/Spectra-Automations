@@ -93,6 +93,9 @@ export function ApprovalActionCard({
 
     const [submittingAction, setSubmittingAction] = useState<string | null>(null);
     const [cooldownSeconds, setCooldownSeconds] = useState<number>(0);
+    // Set when the server says someone already approved this (email or another screen): every action stays off.
+    const [alreadyProcessed, setAlreadyProcessed] = useState(false);
+    React.useEffect(() => setAlreadyProcessed(false), [record.id]);
     const [feedback, setFeedback] = useState<{
         type: "success" | "info" | "error";
         message: string;
@@ -167,6 +170,7 @@ export function ApprovalActionCard({
             const res: ApprovalActionResult = await executeApprovalAction(payload);
 
             if (res.action_executed === "NO_OP_ALREADY_PROCESSED") {
+                setAlreadyProcessed(true);
                 setFeedback({
                     type: "info",
                     message: "Notice: This proposal was already approved via Email or prior action.",
@@ -515,7 +519,7 @@ export function ApprovalActionCard({
                                         type="button"
                                         variant="outline"
                                         size="sm"
-                                        disabled={submittingAction !== null || cooldownSeconds > 0}
+                                        disabled={submittingAction !== null || cooldownSeconds > 0 || alreadyProcessed}
                                         onClick={() => setShowRejectBox(false)}
                                         className="h-7 text-xs"
                                     >
@@ -524,7 +528,7 @@ export function ApprovalActionCard({
                                     <Button
                                         type="button"
                                         size="sm"
-                                        disabled={submittingAction !== null || cooldownSeconds > 0}
+                                        disabled={submittingAction !== null || cooldownSeconds > 0 || alreadyProcessed}
                                         onClick={() => handleAction("REJECT_QUOTE", { reason: rejectReason })}
                                         className="h-7 text-xs bg-rose-700 hover:bg-rose-800 text-white font-bold"
                                     >
@@ -553,7 +557,7 @@ export function ApprovalActionCard({
                             <Button
                                 type="button"
                                 size="sm"
-                                disabled={submittingAction !== null || cooldownSeconds > 0}
+                                disabled={submittingAction !== null || cooldownSeconds > 0 || alreadyProcessed}
                                 onClick={() =>
                                     handleAction("APPROVE_QUOTE", {
                                         price: Number(price),
@@ -578,7 +582,7 @@ export function ApprovalActionCard({
                                 type="button"
                                 size="sm"
                                 variant="outline"
-                                disabled={submittingAction !== null || cooldownSeconds > 0}
+                                disabled={submittingAction !== null || cooldownSeconds > 0 || alreadyProcessed}
                                 onClick={() =>
                                     handleAction("REVISE_QUOTE", {
                                         price: Number(price),
@@ -602,7 +606,7 @@ export function ApprovalActionCard({
                                     type="button"
                                     size="sm"
                                     variant="ghost"
-                                    disabled={submittingAction !== null || cooldownSeconds > 0}
+                                    disabled={submittingAction !== null || cooldownSeconds > 0 || alreadyProcessed}
                                     onClick={() => setShowRejectBox(true)}
                                     className="h-9 text-xs font-semibold text-rose-700 hover:bg-rose-50 hover:text-rose-900 disabled:opacity-50 disabled:cursor-not-allowed ml-auto px-3 rounded-xl cursor-pointer"
                                 >
@@ -697,7 +701,7 @@ export function ApprovalActionCard({
 
                             <Button
                                 type="button"
-                                disabled={submittingAction !== null || cooldownSeconds > 0}
+                                disabled={submittingAction !== null || cooldownSeconds > 0 || alreadyProcessed}
                                 onClick={() =>
                                     handleAction("AUTHORIZE_JOB", {
                                         approved_date: schedule,
