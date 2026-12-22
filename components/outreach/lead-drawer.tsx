@@ -133,7 +133,7 @@ export function LeadDrawer({
                         <section>
                             <h4 className="text-[10px] font-bold uppercase text-slate-500 mb-2">Why this lead is here</h4>
                             {lead.why?.summary && <p className="mb-2 text-xs text-slate-700">{lead.why.summary}</p>}
-                            <div className="rounded-xl border border-slate-200 bg-white p-3"><WhyDetails why={lead.why} /></div>
+                            <div className="rounded-xl border border-slate-200 bg-white p-3"><WhyDetails why={lead.why} customerId={customerId} /></div>
                             {(lead.decision_log || []).length > 0 && (
                                 <details className="mt-2">
                                     <summary className="text-xs font-bold cursor-pointer">History of decisions ({lead.decision_log.length})</summary>

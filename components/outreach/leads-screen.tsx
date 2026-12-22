@@ -314,7 +314,7 @@ export function LeadsScreen() {
                                                 {l.next_step && <div className="text-slate-400">Step {T(l.next_step.step)} · {T(l.next_step.day_label)}</div>}
                                             </td>
                                             <td className="px-3 py-2.5 max-w-[260px] whitespace-normal break-words">
-                                                <WhyCell why={l.why} />
+                                                <WhyCell why={l.why} customerId={l.customer_id} />
                                             </td>
                                             <td className="px-3 py-2.5 whitespace-nowrap">
                                                 <div className="flex gap-1.5">
