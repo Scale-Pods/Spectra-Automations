@@ -6,10 +6,27 @@ import { Banner, Btn, Chip, ConfirmDialog, Skeleton, inputCls } from "@/componen
 import { ApiFail, fmtDate, isAccessDenied, denyMsg, outreachCall, readableSequence, validateEmail, validateWhatsapp } from "@/lib/outreach-api";
 import { sanitizeHtml } from "@/lib/sanitize-html";
 
-const KNOWN_FIELDS = [
-    "first_name", "property_name", "city", "expiry_date", "invoice_no", "invoice_ref", "invoice_amount",
-    "outstanding_balance", "due_date", "quote_ref", "service_type", "service_category", "last_service_date", "last_ac_service_date",
+// One name per meaning: invoice_ref, outstanding_balance and service_category are hidden duplicates of
+// invoice_no, invoice_amount and service_type, so they are not offered (fields already on a step stay visible).
+const COMMON_FIELDS = ["property_name", "city"];
+const FIELDS_BY_TOPIC: { match: RegExp; fields: string[] }[] = [
+    { match: /INVOICE|PAYMENT|OVERDUE|DUNNING|BALANCE|UNPAID/, fields: ["invoice_no", "invoice_amount", "due_date"] },
+    { match: /QUOTE|QUOTATION/, fields: ["quote_ref"] },
+    { match: /AMC|RENEW|EXPIR/, fields: ["expiry_date", "service_type"] },
+    { match: /AC|SERVICE|MAINTENANCE|CADENCE|SEASONAL|WINBACK|DORMANT|REACTIVAT/, fields: ["service_type", "last_service_date", "last_ac_service_date"] },
 ];
+const ALL_OFFERED = ["property_name", "city", "expiry_date", "invoice_no", "invoice_amount", "due_date", "quote_ref", "service_type", "last_service_date", "last_ac_service_date"];
+
+/** Only the fields that make sense for this sequence; every field if the sequence is not recognised. */
+function offeredFields(sequenceId: string | undefined): string[] {
+    const id = String(sequenceId || "").toUpperCase();
+    const matched = FIELDS_BY_TOPIC.filter((t) => t.match.test(id));
+    if (!matched.length) return ALL_OFFERED;
+    const set = new Set<string>(COMMON_FIELDS);
+    matched.forEach((t) => t.fields.forEach((f) => set.add(f)));
+    // an invoice reminder never needs the AC-service dates, and an AC reminder never needs invoice fields
+    return ALL_OFFERED.filter((f) => set.has(f));
+}
 
 type Row = Record<string, any>;
 
@@ -28,6 +45,7 @@ export function StepEditor({ id, onClose, onChanged }: { id: string; onClose: ()
     const [confirm, setConfirm] = useState<null | "save" | "approve" | "unapprove" | "close">(null);
 
     const [preview, setPreview] = useState<any>(null);
+    const [previewedFor, setPreviewedFor] = useState<string>("");
     const [previewFail, setPreviewFail] = useState<string | null>(null);
     const [sample, setSample] = useState<Row>({});
     const [showInstantly, setShowInstantly] = useState(false);
@@ -125,6 +143,7 @@ export function StepEditor({ id, onClose, onChanged }: { id: string; onClose: ()
         async (sampleOverride?: Row) => {
             if (!row) return;
             setBusy("preview");
+            const askedFor = JSON.stringify(changes);
             const res = await outreachCall({
                 action: "PREVIEW",
                 id,
@@ -139,6 +158,7 @@ export function StepEditor({ id, onClose, onChanged }: { id: string; onClose: ()
             }
             setPreviewFail(res.ok && res.errors?.length ? res.errors.map((e: any) => (typeof e === "string" ? e : e.message)).join(" ") : null);
             setPreview(res);
+            setPreviewedFor(askedFor);
             if (res.sample_customer && Object.keys(sample).length === 0) setSample(res.sample_customer);
         },
         [row, id, dirty, changes, sample]
@@ -148,6 +168,16 @@ export function StepEditor({ id, onClose, onChanged }: { id: string; onClose: ()
         if (row && !preview && !previewFail) runPreview();
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [row]);
+
+    // Refresh the preview a moment after typing stops, so it never shows old text under "unsaved draft".
+    const changesKey = JSON.stringify(changes);
+    const previewStale = !!row && changesKey !== previewedFor && !!preview;
+    useEffect(() => {
+        if (!row || !preview || changesKey === previewedFor) return;
+        const t = setTimeout(() => runPreview(), 800);
+        return () => clearTimeout(t);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [changesKey, row, preview]);
 
     const handleFail = (res: ApiFail) => {
         if (res.error_code === "VERSION_CONFLICT") return setConflict(true);
@@ -392,7 +422,7 @@ export function StepEditor({ id, onClose, onChanged }: { id: string; onClose: ()
                                                         onChange={(e) => e.target.value && setField("allowed_merge_fields", [...allowed, e.target.value])}
                                                     >
                                                         <option value="">+ add field</option>
-                                                        {KNOWN_FIELDS.filter((f) => !allowed.includes(f)).map((f) => <option key={f} value={f}>{f}</option>)}
+                                                        {offeredFields(row.sequence_id ?? row.sequence).filter((f) => !allowed.includes(f)).map((f) => <option key={f} value={f}>{f}</option>)}
                                                     </select>
                                                 </div>
                                                 <p className="text-[10px] text-slate-400 mt-1">The greeting always uses the first name, whatever this list says.</p>
@@ -486,7 +516,11 @@ export function StepEditor({ id, onClose, onChanged }: { id: string; onClose: ()
                                 <div className="space-y-3">
                                     <div className="flex items-center justify-between">
                                         <span className="text-[10px] font-bold uppercase text-slate-500">Preview {dirty && "(unsaved draft)"}</span>
-                                        {busy === "preview" && <span className="text-[11px] text-slate-400">Refreshing…</span>}
+                                        {busy === "preview" ? (
+                                            <span className="text-[11px] text-slate-400">Refreshing…</span>
+                                        ) : (
+                                            previewStale && <span className="text-[11px] font-bold text-amber-700">Press Preview to update</span>
+                                        )}
                                     </div>
                                     {previewFail && <Banner tone="amber">{previewFail}</Banner>}
                                     {preview?.ok && preview.preview && isWa && (

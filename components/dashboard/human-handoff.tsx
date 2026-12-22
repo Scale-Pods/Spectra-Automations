@@ -146,9 +146,9 @@ export function HandoffControls({
         setBusy(action);
         setError(null);
         const chosenDays = custom.trim() ? Math.floor(Number(custom)) : days;
-        if (action === "SUSPEND" && (!Number.isFinite(chosenDays) || chosenDays < 1 || chosenDays > 365)) {
+        if (action === "SUSPEND" && (!Number.isFinite(chosenDays) || chosenDays < 1 || chosenDays > 30)) {
             setBusy(null);
-            setError("Enter a number of days between 1 and 365.");
+            setError("Enter a number of days between 1 and 30.");
             return;
         }
         const res = await runHandoffAction({
@@ -206,7 +206,7 @@ export function HandoffControls({
                                 <Input
                                     type="number"
                                     min={1}
-                                    max={365}
+                                    max={30}
                                     placeholder="Custom days"
                                     value={custom}
                                     onChange={(e) => setCustom(e.target.value)}

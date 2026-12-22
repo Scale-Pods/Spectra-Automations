@@ -71,6 +71,7 @@ export default function EworksDashboardPage() {
 
     // Real API Data State
     const [loading, setLoading] = useState(!cachedInitial);
+    const [loadError, setLoadError] = useState<string | null>(null);
     const [isRefreshing, setIsRefreshing] = useState(false);
     const [customers, setCustomers] = useState<EworksCustomer[]>(() => cachedInitial?.customers || []);
     const [pagination, setPagination] = useState(() => cachedInitial?.pagination || {
@@ -137,10 +138,12 @@ export default function EworksDashboardPage() {
 
             const res = await fetch(`/api/eworks/customers?${query.toString()}`);
             if (!res.ok) {
-                throw new Error(`Failed to fetch eWorks customers: ${res.statusText}`);
+                const body = await res.json().catch(() => null);
+                throw new Error(body?.error || body?.message || `Failed to fetch eWorks customers (HTTP ${res.status})`);
             }
 
             const data = await res.json();
+            setLoadError(null);
             setCustomers(data.customers || []);
             if (data.pagination) setPagination(data.pagination);
             if (data.metrics) setMetrics(data.metrics);
@@ -150,6 +153,8 @@ export default function EworksDashboardPage() {
             setCachedData(cacheKey, data);
         } catch (err) {
             console.error('Error fetching live eWorks data:', err);
+            setCustomers([]);
+            setLoadError(err instanceof Error ? err.message : 'Could not load customers.');
         } finally {
             setLoading(false);
             setIsRefreshing(false);
@@ -176,6 +181,12 @@ export default function EworksDashboardPage() {
 
     return (
         <div className="space-y-8 pb-12 font-sans relative">
+            {loadError && (
+                <div className="rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-800 flex items-center justify-between gap-3">
+                    <span>Couldn&apos;t load customers: {loadError}</span>
+                    <button type="button" onClick={() => fetchEworksData(true)} className="rounded-lg border border-rose-300 bg-white px-3 py-1 text-xs font-bold text-rose-800 hover:bg-rose-100">Retry</button>
+                </div>
+            )}
             {loading && <LMLoader />}
 
             {/* Customer Detail Drawer Modal */}

@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
-import { SPECTRA_EWORKS_CUSTOMERS } from '@/lib/eworks-data';
 import { getCachedData, setCachedData } from '@/lib/cache-utils';
 
 export const dynamic = 'force-dynamic';
@@ -39,11 +38,16 @@ export async function GET(request: NextRequest) {
             .select('*')
             .order('eworks_last_updated_on', { ascending: false, nullsFirst: false });
 
+        // Never fall back to built-in sample customers: staff could act on made-up people.
         if (error) {
             console.error('Error fetching eWorks customers from Supabase:', error);
+            return NextResponse.json(
+                { error: 'Could not load customers from the database. Please try again.' },
+                { status: 502 }
+            );
         }
 
-        let customers = (allCustomers && allCustomers.length > 0) ? (allCustomers as any[]) : (SPECTRA_EWORKS_CUSTOMERS as any[]);
+        let customers = (allCustomers || []) as any[];
 
         // Apply Date Range Filter if set
         if (fromDate || toDate) {

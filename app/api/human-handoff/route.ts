@@ -113,8 +113,8 @@ export async function POST(request: NextRequest) {
 
         if (action === 'SUSPEND') {
             const days = Math.floor(Number(body.days ?? 7));
-            if (!Number.isFinite(days) || days < 1 || days > 365) {
-                return NextResponse.json({ success: false, error: 'days must be between 1 and 365.' }, { status: 400 });
+            if (!Number.isFinite(days) || days < 1 || days > 30) {
+                return NextResponse.json({ success: false, error: 'days must be between 1 and 30.' }, { status: 400 });
             }
             patch = {
                 human_handoff_mode: 'SUSPENDED',

@@ -6,6 +6,7 @@ import { supabaseAdmin } from '@/lib/supabase';
 import { hashPassword, comparePassword } from '@/lib/auth-utils';
 import { SignJWT } from 'jose';
 import crypto from 'crypto';
+import { lockedMinutes, recordFailure, recordSuccess } from '@/lib/login-throttle';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'your-fallback-secret-change-this';
 const secret = new TextEncoder().encode(JWT_SECRET);
@@ -31,11 +32,25 @@ async function getAppUrl() {
 }
 
 export async function login(prevState: any, formData: FormData) {
-    const email = formData.get('email') as string;
+    // Same rule as forgot-password: trim and lowercase, so "Naveen@..." works.
+    const email = ((formData.get('email') as string) || '').trim().toLowerCase();
     const password = formData.get('password') as string;
 
     if (!email || !password) {
         return { error: 'Email and password are required' };
+    }
+
+    let ip = 'unknown';
+    try {
+        const h = await headers();
+        ip = (h.get('x-forwarded-for') || h.get('x-real-ip') || 'unknown').split(',')[0].trim();
+    } catch {
+        // keep 'unknown'
+    }
+
+    const wait = lockedMinutes(email, ip);
+    if (wait > 0) {
+        return { error: `Too many failed sign-in attempts. Please try again in ${wait} minute${wait === 1 ? '' : 's'}.` };
     }
 
     try {
@@ -46,13 +61,16 @@ export async function login(prevState: any, formData: FormData) {
             .single();
 
         if (error || !user) {
+            recordFailure(email, ip);
             return { error: 'Invalid email or password' };
         }
 
         const isPasswordValid = await comparePassword(password, user.password_hash);
         if (!isPasswordValid) {
+            recordFailure(email, ip);
             return { error: 'Invalid email or password' };
         }
+        recordSuccess(email);
 
         // Check password age (90 days)
         const passwordChangedAt = user.password_changed_at ? new Date(user.password_changed_at) : new Date(0);
