@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { RefreshCw, Search } from "lucide-react";
-import { Banner, Btn, Chip, Skeleton, inputCls } from "@/components/outreach/ui";
+import { Banner, Btn, Chip, Skeleton, SafeBoundary, inputCls } from "@/components/outreach/ui";
 import { LeadDrawer } from "@/components/outreach/lead-drawer";
 import { LeadActionDialog, SequenceSwitchDialog } from "@/components/outreach/lead-actions";
 import { StepEditor } from "@/components/outreach/step-editor";
@@ -16,6 +16,10 @@ const HELD_LABEL: Record<string, string> = {
     STOPPED: "Stopped", HUMAN_HANDOFF: "Staff handling", OPTED_OUT: "Opted out", SUPPRESSED: "Suppressed",
     DECISION_NOT_READY: "Decision changed", SEQUENCE_PAUSED: "Sequence paused",
 };
+/** Any value as plain text, so an unexpected object from the API can never break the page. */
+const T = (v: any): string => (v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v));
+const seqName = (x: any) => readableSequence(T(x));
+
 const STATUS_TONE: Record<string, any> = {
     QUEUED: "slate", WAITING: "amber", SENDING: "blue", IN_EMAIL_CAMPAIGN: "violet", MOVING_TO_NEXT_STEP: "blue", COMPLETED: "green", STOPPED_BY_SYSTEM: "red",
 };
@@ -163,9 +167,9 @@ export function LeadsScreen() {
                                   selected === c.instantly_campaign_id ? "border-slate-900 bg-slate-900 text-white" : "border-slate-300 bg-white text-slate-800 hover:bg-slate-100"
                               }`}
                           >
-                              <div className="font-mono font-bold">{c.instantly_campaign_id.slice(0, 8)}…</div>
+                              <div className="font-mono font-bold">{T(c.instantly_campaign_id).slice(0, 8)}…</div>
                               <div className="opacity-80">{c.total_leads} leads</div>
-                              {c.shared && <div className="text-[10px]">Shared by {c.sequences.map(readableSequence).join(" and ")}</div>}
+                              {c.shared && <div className="text-[10px]">Shared by {(c.sequences || []).map(seqName).join(" and ")}</div>}
                           </button>
                       ))}
                 {(mode === "sequence" ? sequences : campaigns).length === 0 && <p className="text-sm text-slate-500">Nothing to show.</p>}
@@ -173,7 +177,7 @@ export function LeadsScreen() {
 
             {mode === "campaign" && campaign && (
                 <Banner tone="blue">
-                    This tab lists every lead of {campaign.sequences.map(readableSequence).join(" and ")}, at any step, including WhatsApp steps and leads not started yet. To see only the leads in Instantly right now, click “In email campaign”.
+                    This tab lists every lead of {(campaign.sequences || []).map(seqName).join(" and ")}, at any step, including WhatsApp steps and leads not started yet. To see only the leads in Instantly right now, click “In email campaign”.
                 </Banner>
             )}
 
@@ -255,6 +259,7 @@ export function LeadsScreen() {
                     {tableFail ? (
                         <div className="p-4 space-y-2"><Banner>{tableFail}</Banner><Btn onClick={loadLeads}>Retry</Btn></div>
                     ) : (
+                        <SafeBoundary resetKey={`${mode}-${selected}-${page}-${rows.length}`}>
                         <div className="overflow-x-auto">
                             <table className="w-full text-left text-xs">
                                 <thead className="bg-slate-50 text-slate-500 uppercase tracking-wide">
@@ -271,32 +276,32 @@ export function LeadsScreen() {
                                     {!tableLoading && rows.length === 0 && (
                                         <tr><td colSpan={7} className="p-8 text-center text-slate-400">No leads match.</td></tr>
                                     )}
-                                    {rows.map((l) => (
-                                        <tr key={`${l.customer_id}-${l.sequence_id}`} className="hover:bg-slate-50">
+                                    {rows.map((l, idx) => (
+                                        <tr key={`${l.customer_id}-${l.sequence_id}-${idx}`} className="hover:bg-slate-50">
                                             <td className="px-3 py-2.5">
-                                                <div className="font-bold text-slate-900">{l.customer_name || "—"}</div>
-                                                <div className="text-slate-500">{l.email || ""}</div>
-                                                <div className="text-slate-500">{l.phone_e164 || ""}{l.eworks_customer_id ? ` · #${l.eworks_customer_id}` : ""}</div>
+                                                <div className="font-bold text-slate-900">{T(l.customer_name) || "—"}</div>
+                                                <div className="text-slate-500">{T(l.email)}</div>
+                                                <div className="text-slate-500">{T(l.phone_e164)}{l.eworks_customer_id ? ` · #${T(l.eworks_customer_id)}` : ""}</div>
                                             </td>
                                             <td className="px-3 py-2.5 whitespace-nowrap">
-                                                {l.started ? `${l.step} of ${l.of_steps} · ${l.channel === "whatsapp" ? "WhatsApp" : "Email"}` : "Not started"}
+                                                {l.started ? `${T(l.step)} of ${T(l.of_steps)} · ${l.channel === "whatsapp" ? "WhatsApp" : "Email"}` : "Not started"}
                                             </td>
                                             <td className="px-3 py-2.5">
                                                 <div className="flex flex-col items-start gap-1">
-                                                    <Chip tone={STATUS_TONE[l.status_group] || "slate"} title={l.status_text}>{STATUS_LABEL[l.status_group] || l.status_group}</Chip>
-                                                    {l.held_reason && <Chip tone={l.held_reason === "STOPPED" ? "red" : "amber"} title={l.held_text}>{HELD_LABEL[l.held_reason] || l.held_reason}</Chip>}
+                                                    <Chip tone={STATUS_TONE[l.status_group] || "slate"} title={l.status_text}>{STATUS_LABEL[l.status_group] || T(l.status_group)}</Chip>
+                                                    {l.held_reason && <Chip tone={l.held_reason === "STOPPED" ? "red" : "amber"} title={l.held_text}>{HELD_LABEL[l.held_reason] || T(l.held_reason)}</Chip>}
                                                 </div>
                                             </td>
                                             <td className="px-3 py-2.5">
-                                                {l.last_event ? `${l.last_event.channel === "whatsapp" ? "WhatsApp" : "Email"} step ${l.last_event.step} ${String(l.last_event.status || "").toLowerCase()}, ${fmtDate(l.last_event.at)}` : "—"}
-                                                {l.whatsapp_status && <div className="text-slate-400">WhatsApp: {l.whatsapp_status}</div>}
+                                                {l.last_event ? `${l.last_event.channel === "whatsapp" ? "WhatsApp" : "Email"} step ${T(l.last_event.step)} ${T(l.last_event.status).toLowerCase()}, ${fmtDate(l.last_event.at)}` : "—"}
+                                                {l.whatsapp_status && <div className="text-slate-400">WhatsApp: {T(l.whatsapp_status)}</div>}
                                             </td>
                                             <td className="px-3 py-2.5 whitespace-nowrap">
                                                 {l.next_due_at ? fmtDate(l.next_due_at) : "—"}
-                                                {l.next_step && <div className="text-slate-400">Step {l.next_step.step} · {l.next_step.day_label}</div>}
+                                                {l.next_step && <div className="text-slate-400">Step {T(l.next_step.step)} · {T(l.next_step.day_label)}</div>}
                                             </td>
                                             <td className="px-3 py-2.5 max-w-[260px]">
-                                                <div className="line-clamp-2" title={l.why ? JSON.stringify(l.why, null, 1) : undefined}>{l.why?.summary || "—"}</div>
+                                                <div className="line-clamp-2" title={l.why ? JSON.stringify(l.why, null, 1) : undefined}>{T(l.why?.summary) || "—"}</div>
                                             </td>
                                             <td className="px-3 py-2.5 whitespace-nowrap">
                                                 <div className="flex gap-1.5">
@@ -313,6 +318,7 @@ export function LeadsScreen() {
                                 </tbody>
                             </table>
                         </div>
+                        </SafeBoundary>
                     )}
                     {meta.pages > 1 && (
                         <div className="flex items-center justify-between border-t border-slate-100 p-3 text-xs">

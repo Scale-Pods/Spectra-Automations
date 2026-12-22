@@ -5,6 +5,9 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Banner, Btn, Skeleton, inputCls } from "@/components/outreach/ui";
 import { denyMsg, isAccessDenied, outreachCall } from "@/lib/outreach-api";
 
+/** The word staff type (or copy and paste) to confirm. The campaign id is still sent to the server behind the scenes. */
+const CONFIRM_WORD = "UPDATE";
+
 /** Section 2.4: dry run first, then "Push live" behind a typed confirmation. */
 export function PushDialog({ campaignId, onClose, onPushed }: { campaignId: string; onClose: () => void; onPushed: () => void }) {
     const [loading, setLoading] = useState(true);
@@ -12,6 +15,8 @@ export function PushDialog({ campaignId, onClose, onPushed }: { campaignId: stri
     const [error, setError] = useState<{ message: string; code?: string; report?: any } | null>(null);
     const [applyDelays, setApplyDelays] = useState(false);
     const [typed, setTyped] = useState("");
+    const [wordCopied, setWordCopied] = useState(false);
+    const [showTech, setShowTech] = useState(false);
     const [pushing, setPushing] = useState(false);
     const [done, setDone] = useState<any>(null);
 
@@ -61,7 +66,7 @@ export function PushDialog({ campaignId, onClose, onPushed }: { campaignId: stri
     };
 
     const blocked = error?.code === "PUSH_NOT_CONFIGURED" || error?.code === "NO_APPROVED_ROWS";
-    const canPush = !!dry && (dry.approved_steps || []).length > 0 && typed.trim() === campaignId && !pushing && !done;
+    const canPush = !!dry && (dry.approved_steps || []).length > 0 && typed.trim().toUpperCase() === CONFIRM_WORD && !pushing && !done;
 
     return (
         <Dialog open onOpenChange={(o) => !o && !pushing && onClose()}>
@@ -91,9 +96,23 @@ export function PushDialog({ campaignId, onClose, onPushed }: { campaignId: stri
                                     <div><strong>Stay as they are (drafts):</strong> {(dry.draft_steps || []).length ? `step ${dry.draft_steps.join(", ")}` : "none"}</div>
                                     {dry.note && <div className="text-xs text-slate-500 mt-1">{dry.note}</div>}
                                 </div>
+                                {Array.isArray(dry.copy_push?.warnings) && dry.copy_push.warnings.length > 0 && (
+                                    <Banner tone="amber">
+                                        <div className="font-bold mb-1">Please check before pushing</div>
+                                        <ul className="list-disc pl-4 space-y-1 text-xs">
+                                            {dry.copy_push.warnings.map((w: string, i: number) => (
+                                                <li key={i}>{friendlyWarning(w)}</li>
+                                            ))}
+                                        </ul>
+                                    </Banner>
+                                )}
                                 <div>
-                                    <div className="text-[10px] font-bold uppercase text-slate-500 mb-1">Dry run report (nothing changed yet)</div>
+                                    <div className="text-[10px] font-bold uppercase text-slate-500 mb-1">What will change (nothing has changed yet)</div>
                                     <CopyPushReport report={dry.copy_push} />
+                                    <button type="button" onClick={() => setShowTech((v) => !v)} className="mt-2 text-[11px] font-semibold text-slate-500 underline">
+                                        {showTech ? "Hide technical details" : "Show technical details"}
+                                    </button>
+                                    {showTech && <pre className="mt-1 max-h-64 overflow-auto rounded-lg bg-slate-50 p-2 text-[11px] text-slate-800 whitespace-pre-wrap">{JSON.stringify(dry.copy_push, null, 2)}</pre>}
                                 </div>
                                 {!done && (
                                     <>
@@ -102,8 +121,23 @@ export function PushDialog({ campaignId, onClose, onPushed }: { campaignId: stri
                                             Also update the wait days in Instantly
                                         </label>
                                         <div>
-                                            <div className="text-xs text-slate-700 mb-1">To push live, type the campaign id to confirm:</div>
-                                            <input className={`${inputCls} font-mono text-xs`} value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={campaignId} />
+                                            <div className="mb-1 flex flex-wrap items-center gap-2 text-xs text-slate-700">
+                                                <span>To push live, type</span>
+                                                <code className="rounded bg-slate-900 px-2 py-0.5 text-[12px] font-bold tracking-wider text-white">{CONFIRM_WORD}</code>
+                                                <span>below, or</span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        navigator.clipboard?.writeText(CONFIRM_WORD).catch(() => {});
+                                                        setWordCopied(true);
+                                                        setTimeout(() => setWordCopied(false), 2000);
+                                                    }}
+                                                    className="rounded-md border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-bold text-slate-800 hover:bg-slate-100"
+                                                >
+                                                    {wordCopied ? "Copied ✓ now paste it" : "Copy it"}
+                                                </button>
+                                            </div>
+                                            <input className={`${inputCls} text-sm`} value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={`Type ${CONFIRM_WORD} to confirm`} autoComplete="off" />
                                         </div>
                                     </>
                                 )}
@@ -125,11 +159,20 @@ export function PushDialog({ campaignId, onClose, onPushed }: { campaignId: stri
     );
 }
 
+/** Turns the workflow's warning codes into plain sentences. Unknown ones are shown as they come. */
+function friendlyWarning(w: string): string {
+    const m = String(w).match(/^([A-Z_]+):\s*(.*)$/s);
+    if (m?.[1] === "CAMPAIGN_COMPLETED")
+        return "This Instantly campaign is marked Completed. The new copy will be saved, but check its schedule and end date before expecting new leads to get emails.";
+    return m ? m[2] || m[1] : String(w);
+}
+
 function CopyPushReport({ report }: { report: any }) {
     if (!report) return <p className="text-xs text-slate-400">No report returned.</p>;
     // Show per-step before/after when the report has a recognisable list; otherwise raw JSON.
-    const list: any[] | null = Array.isArray(report) ? report : Array.isArray(report.steps) ? report.steps : Array.isArray(report.changes) ? report.changes : null;
-    if (list && list.length && list.every((x) => x && typeof x === "object")) {
+    const list: any[] | null = Array.isArray(report) ? report : Array.isArray(report.steps) ? report.steps : Array.isArray(report.changes) ? report.changes : Array.isArray(report.diff) ? report.diff : null;
+    const hasBeforeAfter = (x: any) => x && typeof x === "object" && ["before", "after", "current", "new", "proposed"].some((k) => k in x);
+    if (list && list.length && list.every(hasBeforeAfter)) {
         return (
             <div className="space-y-2">
                 {list.map((s, i) => (

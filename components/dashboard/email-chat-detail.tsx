@@ -19,6 +19,9 @@ import {
 } from "lucide-react";
 import { useData } from "@/context/DataContext";
 import { FollowUpBossButton } from "@/components/ui/followup-boss-button";
+import { HandoffControls } from "@/components/dashboard/human-handoff";
+import { StaffChat } from "@/components/dashboard/staff-chat";
+import { ChatViewTabs, ChatView } from "@/components/dashboard/staff-chat-tabs";
 
 import { parseMsgDate, cleanMessageContent } from "@/lib/reply-utils";
 import { ChatAttachmentPreview, MessageAttachment } from "@/components/chat/chat-attachment-preview";
@@ -132,12 +135,14 @@ export function EmailChatDetail({ leadId, onClose, initialLead }: EmailChatDetai
     const [messages, setMessages] = useState<any[]>([]);
     const [attachments, setAttachments] = useState<MessageAttachment[]>([]);
     const [copied, setCopied] = useState(false);
+    const [view, setView] = useState<ChatView>("timeline");
 
-    const fetchLeadAndEmailThread = async () => {
-        setLoading(true);
+    const fetchLeadAndEmailThread = async (silent = false) => {
+        if (!silent) setLoading(true);
         try {
-            let foundLead = initialLead;
-            if (!foundLead && leadId) {
+            // A background refresh skips the snapshot passed in by the list and re-reads the live data instead.
+            let foundLead = silent ? undefined : initialLead;
+            if (!foundLead && leadId && !silent) {
                 foundLead = allLeads.find((l: any) =>
                     String(l.customer_id || '').toLowerCase() === String(leadId).toLowerCase() ||
                     String(l["Lead ID"] || l.id) === String(leadId) ||
@@ -185,6 +190,8 @@ export function EmailChatDetail({ leadId, onClose, initialLead }: EmailChatDetai
                     console.error("Error fetching fallback leads in EmailChatDetail:", e);
                 }
             }
+
+            if (!foundLead && silent) foundLead = initialLead;
 
             const searchTarget = foundLead?.lead_email || foundLead?.Email || foundLead?.email || leadId;
             const res = await fetch(`/api/activity?channel=email&search=${encodeURIComponent(searchTarget)}`);
@@ -335,6 +342,16 @@ export function EmailChatDetail({ leadId, onClose, initialLead }: EmailChatDetai
         fetchLeadAndEmailThread();
     }, [leadId, initialLead]);
 
+    // Keep the thread live: re-read it every few seconds while this view is open and visible.
+    useEffect(() => {
+        if (view !== "timeline") return;
+        const t = setInterval(() => {
+            if (document.visibilityState === "visible") fetchLeadAndEmailThread(true);
+        }, 10000);
+        return () => clearInterval(t);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [view, leadId, initialLead]);
+
     // Link attachments to messages (matching by exact message_id or AI summary content)
     const messagesWithAttachments = React.useMemo(() => {
         const { messagesWithAttachments: mapped, unlinkedAttachments } = linkAttachmentsToMessages(messages, attachments);
@@ -399,6 +416,11 @@ export function EmailChatDetail({ leadId, onClose, initialLead }: EmailChatDetai
                 </div>
 
                 <div className="flex items-center gap-2">
+                    <HandoffControls
+                        customerId={(lead as any)?.customer_id || (lead as any)?.id || leadId}
+                        phone={(lead as any)?.phone || (lead as any)?.lead_phone}
+                        email={leadEmail || undefined}
+                    />
                     <FollowUpBossButton lead={lead} variant="button" />
                     <Button
                         variant="ghost"
@@ -412,7 +434,7 @@ export function EmailChatDetail({ leadId, onClose, initialLead }: EmailChatDetai
                     <Button
                         variant="ghost"
                         size="sm"
-                        onClick={fetchLeadAndEmailThread}
+                        onClick={() => fetchLeadAndEmailThread()}
                         className="text-slate-600 hover:bg-slate-200/80 rounded-lg h-8 w-8 p-0 flex items-center justify-center border border-slate-200"
                         title="Refresh thread"
                     >
@@ -432,8 +454,21 @@ export function EmailChatDetail({ leadId, onClose, initialLead }: EmailChatDetai
                 </div>
             </div>
 
+            <div className="flex items-center justify-between border-b border-slate-200 bg-white px-6 py-2 shrink-0">
+                <ChatViewTabs view={view} onChange={setView} timelineLabel="Email Thread" />
+                {view === "timeline" && <span className="text-[10px] font-bold text-slate-400">{messages.length} Messages</span>}
+            </div>
+
+            {view === "staff" && (
+                <StaffChat
+                    customerId={(lead as any)?.customer_id || (lead as any)?.id || leadId}
+                    phone={(lead as any)?.phone || (lead as any)?.lead_phone}
+                    email={leadEmail || undefined}
+                />
+            )}
+
             {/* Conversation Thread */}
-            <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 bg-slate-50/60 min-h-0">
+            <div className={`flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 bg-slate-50/60 min-h-0 ${view === "staff" ? "hidden" : ""}`}>
                 {loading ? (
                     <div className="flex items-center justify-center h-48 text-slate-400 text-sm">
                         <RefreshCw className="h-5 w-5 animate-spin mr-2 text-blue-500" /> Loading Email thread...

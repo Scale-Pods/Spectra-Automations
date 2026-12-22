@@ -138,7 +138,8 @@ export function WhatsAppChatDetail({ customerId, onClose, initialLead }: WhatsAp
     } catch (e) {
         // Fallback for public view without DataProvider
     }
-    const { leads: allLeads = EMPTY_LEADS, loadingLeads = false } = dataContext;
+    const { leads: allLeads = EMPTY_LEADS, loadingLeads = false, refreshLeads } = dataContext;
+    const loadedOnce = React.useRef(false);
     const [lead, setLead] = useState<ConsolidatedLead | null>(initialLead || null);
     const [loading, setLoading] = useState(true);
     const [messages, setMessages] = useState<any[]>([]);
@@ -190,9 +191,9 @@ export function WhatsAppChatDetail({ customerId, onClose, initialLead }: WhatsAp
                 return;
             }
 
-            setLoading(true);
+            if (!loadedOnce.current) setLoading(true); // background refreshes must not flash the spinner
             const searchVal = String(customerId).toLowerCase().trim();
-            let found = initialLead || allLeads.find((l: any) => {
+            const freshLead = allLeads.find((l: any) => {
                 if (String(l.customer_id || '').toLowerCase() === searchVal) return true;
                 if (String(l.id).toLowerCase() === searchVal) return true;
                 if (l.phone) {
@@ -202,6 +203,8 @@ export function WhatsAppChatDetail({ customerId, onClose, initialLead }: WhatsAp
                 }
                 return false;
             }) || null;
+            // Prefer the freshest copy from the shared data (it updates every few seconds) over the snapshot the list passed in.
+            let found: any = (freshLead && (freshLead as any).messages ? freshLead : null) || initialLead || freshLead || null;
 
             if (!found) {
                 try {
@@ -394,6 +397,7 @@ export function WhatsAppChatDetail({ customerId, onClose, initialLead }: WhatsAp
                 setMessages(EMPTY_MESSAGES);
                 setAttachments([]);
             }
+            loadedOnce.current = true;
             setLoading(false);
         }
 
@@ -403,6 +407,15 @@ export function WhatsAppChatDetail({ customerId, onClose, initialLead }: WhatsAp
             isMounted = false;
         };
     }, [customerId, allLeads, loadingLeads, initialLead]);
+
+    // Keep the timeline live: pull fresh conversations every few seconds while this tab is visible.
+    useEffect(() => {
+        if (view !== "timeline" || typeof refreshLeads !== "function") return;
+        const t = setInterval(() => {
+            if (document.visibilityState === "visible") refreshLeads({ force: true });
+        }, 15000);
+        return () => clearInterval(t);
+    }, [view, refreshLeads]);
 
     // Fill missing timestamps by scanning neighbors and falling back to lead created_at
     const messagesWithDates = React.useMemo(() => {

@@ -8,6 +8,9 @@ import {
 import { cleanMessageContent, parseMsgDate } from "@/lib/reply-utils";
 import { ChatAttachmentPreview, MessageAttachment } from "@/components/chat/chat-attachment-preview";
 import { linkAttachmentsToMessages } from "@/lib/attachment-utils";
+import { HandoffControls } from "@/components/dashboard/human-handoff";
+import { StaffChat } from "@/components/dashboard/staff-chat";
+import { ChatViewTabs, ChatView, useIsStaff } from "@/components/dashboard/staff-chat-tabs";
 
 function parseEmailContent(content: string, note?: string): any[] {
     if (!content && !note) return [];
@@ -106,15 +109,17 @@ export default function PublicEmailSharePage({ params }: { params: Promise<{ lea
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [copied, setCopied] = useState(false);
+    const isStaff = useIsStaff();
+    const [view, setView] = useState<ChatView>('timeline');
+    const staffView = isStaff && view === 'staff';
 
     const messagesEndRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
         if (!decodedLeadId) return;
 
-        async function loadData() {
-            setLoading(true);
-            setError(null);
+        async function loadData(silent = false) {
+            if (!silent) { setLoading(true); setError(null); }
 
             const isEmail = decodedLeadId.includes('@');
             const query = isEmail
@@ -128,7 +133,7 @@ export default function PublicEmailSharePage({ params }: { params: Promise<{ lea
                 });
 
                 if (!res.ok) {
-                    setError('Failed to load email thread data.');
+                    if (!silent) setError('Failed to load email thread data.');
                     setLoading(false);
                     return;
                 }
@@ -206,13 +211,16 @@ export default function PublicEmailSharePage({ params }: { params: Promise<{ lea
 
                 setMessages(allMessages);
             } catch (e) {
-                setError('Network error loading email thread.');
+                if (!silent) setError('Network error loading email thread.');
             } finally {
                 setLoading(false);
             }
         }
 
         loadData();
+        // Keep the conversation live while this page is open.
+        const t = setInterval(() => { if (document.visibilityState === 'visible') loadData(true); }, 10000);
+        return () => clearInterval(t);
     }, [decodedLeadId]);
 
     // Link attachments to messages (matching by exact message_id or AI summary content)
@@ -265,6 +273,13 @@ export default function PublicEmailSharePage({ params }: { params: Promise<{ lea
                         ✉️ Email Thread • {lead?.name ? `${lead.name} (${lead.email || decodedLeadId})` : decodedLeadId}
                     </span>
                     <div className="flex items-center gap-2">
+                        {isStaff && (
+                            <HandoffControls
+                                customerId={lead?.customer_id || lead?.id || decodedLeadId}
+                                phone={lead?.phone}
+                                email={lead?.email}
+                            />
+                        )}
                         <button
                             onClick={handleCopyLink}
                             className={`flex items-center gap-1.5 text-[10px] font-bold uppercase rounded-lg px-3 py-1.5 transition-all ${copied ? 'bg-emerald-600 text-white' : 'bg-red-600 hover:bg-red-700 text-white'}`}
@@ -281,11 +296,19 @@ export default function PublicEmailSharePage({ params }: { params: Promise<{ lea
                     {/* Email Timeline (2/3 width) */}
                     <div className="lg:col-span-2 flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-slate-50/50 h-full min-h-0">
                         <div className="border-b border-slate-200 p-3 px-4 flex justify-between items-center shrink-0 bg-white">
-                            <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider">Email Thread</h3>
+                            {isStaff ? <ChatViewTabs view={view} onChange={setView} timelineLabel="Email Thread" /> : <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider">Email Thread</h3>}
                             <div className="text-[10px] text-slate-500 font-bold">{messages.length} Messages</div>
                         </div>
 
-                        <div className="flex-1 overflow-y-auto p-4 space-y-4 min-h-0 bg-slate-50/30">
+                        {staffView && (
+                            <StaffChat
+                                customerId={lead?.customer_id || lead?.id || decodedLeadId}
+                                phone={lead?.phone}
+                                email={lead?.email}
+                            />
+                        )}
+
+                        <div className={`flex-1 overflow-y-auto p-4 space-y-4 min-h-0 bg-slate-50/30 ${staffView ? "hidden" : ""}`}>
                             {loading ? (
                                 <div className="h-64 flex flex-col items-center justify-center gap-3 text-slate-400">
                                     <RefreshCw className="h-8 w-8 animate-spin text-violet-500" />

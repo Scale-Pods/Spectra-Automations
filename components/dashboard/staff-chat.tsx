@@ -12,7 +12,7 @@ import {
     sendMessage,
 } from "@/lib/staff-chat";
 
-const POLL_MS = 12_000;
+const POLL_MS = 5_000;
 const MAX_WA = 4096;
 const MAX_EMAIL = 10000;
 
@@ -68,6 +68,9 @@ export function StaffChat({
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState<ApiError | null>(null);
     const [loadingOlder, setLoadingOlder] = useState(false);
+    const [lastOkAt, setLastOkAt] = useState<Date | null>(null);
+    const [pollFailed, setPollFailed] = useState<string | null>(null);
+    const inFlightSince = useRef(0);
 
     const [text, setText] = useState("");
     const [subject, setSubject] = useState("");
@@ -108,14 +111,20 @@ export function StaffChat({
     const load = useCallback(
         async (silent = false) => {
             if (!resolvedId) return;
+            if (silent && Date.now() - inFlightSince.current < 20_000) return; // don't stack requests while one is running
+            inFlightSince.current = Date.now();
             if (!silent) setLoading(true);
             const res = await getChat(resolvedId, { limit: 50 });
+            inFlightSince.current = 0;
             if (!res.ok) {
                 if (!silent) setLoadError(res);
+                else setPollFailed(res.message || res.error_code);
                 setLoading(false);
                 return;
             }
             setLoadError(null);
+            setPollFailed(null);
+            setLastOkAt(new Date());
             setChat(res);
             // Drop optimistic rows once the server has the real ones.
             setMessages((prev) => {
@@ -139,7 +148,17 @@ export function StaffChat({
         const t = setInterval(() => {
             if (document.visibilityState === "visible" && !sending) load(true);
         }, POLL_MS);
-        return () => clearInterval(t);
+        // Catch up immediately when the user comes back to this tab/window.
+        const onWake = () => {
+            if (document.visibilityState === "visible") load(true);
+        };
+        document.addEventListener("visibilitychange", onWake);
+        window.addEventListener("focus", onWake);
+        return () => {
+            clearInterval(t);
+            document.removeEventListener("visibilitychange", onWake);
+            window.removeEventListener("focus", onWake);
+        };
     }, [resolvedId, load, sending]);
 
     // Reload right away when staff pause/resume the AI from the header.
@@ -339,6 +358,20 @@ export function StaffChat({
                 ) : (
                     <span>The AI is active. Pause AI above to take over and reply from here.</span>
                 )}
+                <span className="ml-auto flex shrink-0 items-center gap-1.5 text-[10px] font-semibold">
+                    {pollFailed ? (
+                        <>
+                            <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+                            <span className="text-amber-700" title={pollFailed}>Live updates paused</span>
+                            <button type="button" onClick={() => load(true)} className="underline text-slate-700">Retry</button>
+                        </>
+                    ) : (
+                        <>
+                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                            <span className="text-slate-500">Live{lastOkAt ? ` · ${lastOkAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}` : ""}</span>
+                        </>
+                    )}
+                </span>
             </div>
 
             {/* Messages */}

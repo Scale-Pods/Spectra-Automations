@@ -128,3 +128,23 @@ export function ConfirmDialog({
 
 export const inputCls =
     "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 disabled:bg-slate-100";
+
+/** Catches a render error inside a section so one bad row can't take the whole page down; shows the real reason. */
+export class SafeBoundary extends React.Component<{ children: React.ReactNode; resetKey?: string }, { error: Error | null }> {
+    state = { error: null as Error | null };
+    static getDerivedStateFromError(error: Error) {
+        return { error };
+    }
+    componentDidUpdate(prev: { resetKey?: string }) {
+        if (this.state.error && prev.resetKey !== this.props.resetKey) this.setState({ error: null });
+    }
+    render() {
+        if (!this.state.error) return this.props.children;
+        return (
+            <div className="p-4 space-y-2">
+                <Banner>This list couldn&apos;t be displayed: {this.state.error.message}</Banner>
+                <Btn onClick={() => this.setState({ error: null })}>Try again</Btn>
+            </div>
+        );
+    }
+}
