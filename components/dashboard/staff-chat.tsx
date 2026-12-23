@@ -71,6 +71,7 @@ export function StaffChat({
     const [lastOkAt, setLastOkAt] = useState<Date | null>(null);
     const [pollFailed, setPollFailed] = useState<string | null>(null);
     const inFlightSince = useRef(0);
+    const sharedHandoff = useRef<string | null>(null);
 
     const [text, setText] = useState("");
     const [subject, setSubject] = useState("");
@@ -126,6 +127,21 @@ export function StaffChat({
             setPollFailed(null);
             setLastOkAt(new Date());
             setChat(res);
+            // Tell the banner / header controls what the live state is, so they never contradict the chat.
+            const h = res.handoff;
+            const key = `${resolvedId}|${h?.active}|${h?.mode}|${h?.until}`;
+            if (h && sharedHandoff.current !== key) {
+                sharedHandoff.current = key;
+                window.dispatchEvent(
+                    new CustomEvent("spectra-handoff-changed", {
+                        detail: {
+                            source: "staff-chat",
+                            customerId: resolvedId,
+                            handoff: { active: !!h.active, mode: h.mode ?? null, until: h.until ?? null, at: h.since ?? null, by: h.by ?? null },
+                        },
+                    })
+                );
+            }
             // Drop optimistic rows once the server has the real ones.
             setMessages((prev) => {
                 const map = new Map<string, ChatMessage>();
@@ -164,7 +180,8 @@ export function StaffChat({
     // Reload right away when staff pause/resume the AI from the header.
     useEffect(() => {
         const onChange = (e: Event) => {
-            if ((e as CustomEvent).detail?.customerId === resolvedId) load(true);
+            const d = (e as CustomEvent).detail;
+            if (d?.source !== "staff-chat" && d?.customerId === resolvedId) load(true);
         };
         window.addEventListener("spectra-handoff-changed", onChange);
         return () => window.removeEventListener("spectra-handoff-changed", onChange);

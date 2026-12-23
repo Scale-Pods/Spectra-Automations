@@ -10,7 +10,7 @@ import { ChatAttachmentPreview, MessageAttachment } from "@/components/chat/chat
 import { linkAttachmentsToMessages } from "@/lib/attachment-utils";
 import { HandoffControls } from "@/components/dashboard/human-handoff";
 import { StaffChat } from "@/components/dashboard/staff-chat";
-import { ChatViewTabs, ChatView, useIsStaff } from "@/components/dashboard/staff-chat-tabs";
+import { ChatViewTabs, ChatView, useStaffStatus, StaffSignInButton, DashboardButton } from "@/components/dashboard/staff-chat-tabs";
 
 function parseEmailContent(content: string, note?: string): any[] {
     if (!content && !note) return [];
@@ -109,8 +109,12 @@ export default function PublicEmailSharePage({ params }: { params: Promise<{ lea
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [copied, setCopied] = useState(false);
-    const isStaff = useIsStaff();
+    const staffStatus = useStaffStatus();
+    const isStaff = staffStatus === true;
     const [view, setView] = useState<ChatView>('timeline');
+    useEffect(() => {
+        if (new URLSearchParams(window.location.search).get('view') === 'staff') setView('staff');
+    }, []);
     const staffView = isStaff && view === 'staff';
 
     const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -273,6 +277,7 @@ export default function PublicEmailSharePage({ params }: { params: Promise<{ lea
                         ✉️ Email Thread • {lead?.name ? `${lead.name} (${lead.email || decodedLeadId})` : decodedLeadId}
                     </span>
                     <div className="flex items-center gap-2">
+                        {staffStatus === false && <StaffSignInButton />}
                         {isStaff && (
                             <HandoffControls
                                 customerId={lead?.customer_id || lead?.id || decodedLeadId}
@@ -280,6 +285,7 @@ export default function PublicEmailSharePage({ params }: { params: Promise<{ lea
                                 email={lead?.email}
                             />
                         )}
+                        <DashboardButton signedIn={isStaff} />
                         <button
                             onClick={handleCopyLink}
                             className={`flex items-center gap-1.5 text-[10px] font-bold uppercase rounded-lg px-3 py-1.5 transition-all ${copied ? 'bg-emerald-600 text-white' : 'bg-red-600 hover:bg-red-700 text-white'}`}

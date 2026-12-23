@@ -380,7 +380,7 @@ export function ApprovalDetailModal({
 
                 <div className="flex items-center justify-between pt-3">
                     <ChatViewTabs view={panel} onChange={setPanel} timelineLabel="Approval Details" />
-                    {panel === "staff" && <span className="text-[11px] text-slate-500">Pause AI above, then reply to the customer from here.</span>}
+                    {panel === "staff" && <span className="text-[11px] text-slate-500">Replies you send here go to the customer.</span>}
                 </div>
 
                 {panel === "staff" && (

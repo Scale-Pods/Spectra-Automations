@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useActionState, useEffect } from 'react';
+import { useState, useActionState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -14,13 +14,17 @@ export function AuthForms({ defaultMode = 'login', onSuccess }: { defaultMode?: 
     const [mode, setMode] = useState<AuthMode>(defaultMode);
     const [showPassword, setShowPassword] = useState(false);
     const router = useRouter();
+    const redirected = useRef(false);
 
     const [loginState, loginAction, isLoginPending] = useActionState(login, null as any);
     const [forgotState, forgotAction, isForgotPending] = useActionState(forgotPassword, null as any);
 
     useEffect(() => {
-        if (loginState?.success) {
-            router.push('/dashboard');
+        if (loginState?.success && !redirected.current) {
+            redirected.current = true;
+            // Return to the page that asked for sign-in (same-site share or dashboard pages only).
+            const next = new URLSearchParams(window.location.search).get('next');
+            router.push(next && /^\/(share|dashboard)\//.test(next) ? next : '/dashboard');
             onSuccess?.();
             router.refresh();
         }

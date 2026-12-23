@@ -112,28 +112,48 @@ export function HandoffControls({
     const [busy, setBusy] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
 
+    // Table rows rely on the list's state (no request per row). Everywhere else the list's copy can be
+    // old, so it is only shown until the live state arrives.
+    const trustInitial = variant === "compact" && !!initial;
+
     const load = useCallback(async () => {
-        if (initial) return; // server already gave us the state; avoid one request per row/card
+        if (trustInitial) return;
         const res = await fetchHandoffState({ customer_id: customerId, phone, email });
         if (res) {
             setResolvedId(res.customer_id);
             setHandoff(res.handoff);
-        } else {
+        } else if (!initial) {
             setResolvedId(null);
             setHandoff(null);
         }
         setLoaded(true);
-    }, [customerId, phone, email, initial]);
+        // `initial` is left out on purpose: a new object on every parent render must not refetch.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [customerId, phone, email, trustInitial]);
 
     useEffect(() => {
         load();
     }, [load]);
 
+    // Someone else may pause or resume meanwhile: check again when the window is looked at again.
+    useEffect(() => {
+        if (variant === "compact") return;
+        const onWake = () => {
+            if (document.visibilityState === "visible") load();
+        };
+        window.addEventListener("focus", onWake);
+        document.addEventListener("visibilitychange", onWake);
+        return () => {
+            window.removeEventListener("focus", onWake);
+            document.removeEventListener("visibilitychange", onWake);
+        };
+    }, [load, variant]);
+
     // Keep every banner/badge for the same customer in sync after a pause/resume.
     useEffect(() => {
         const onChange = (e: Event) => {
             const d = (e as CustomEvent).detail;
-            if (d?.customerId && d.customerId === resolvedId) setHandoff(d.handoff);
+            if (d?.customerId && d.customerId === resolvedId) setHandoff((prev) => ({ ...(prev || NO_HANDOFF), ...d.handoff }));
         };
         window.addEventListener("spectra-handoff-changed", onChange);
         return () => window.removeEventListener("spectra-handoff-changed", onChange);

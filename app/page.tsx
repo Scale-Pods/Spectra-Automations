@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,11 @@ import { AuthModal } from "@/components/auth/auth-modal";
 
 export default function LandingPage() {
     const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+
+    // Arrived from a "sign in to take over" link: open the sign-in form straight away.
+    useEffect(() => {
+        if (new URLSearchParams(window.location.search).get("next")) setIsAuthModalOpen(true);
+    }, []);
 
     const openAuth = () => {
         setIsAuthModalOpen(true);
