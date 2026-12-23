@@ -167,7 +167,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
             return;
         }
 
-        if (leads.length === 0) {
+        if (!hasLeads.current) {
             setLoadingLeads(true);
         }
         lastLeadsParams.current = currentQuery;
@@ -190,7 +190,9 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         } finally {
             if (mySeq === leadsSeq.current) setLoadingLeads(false);
         }
-    }, [leads.length]);
+        // No dependencies on purpose: if this function changes identity, the mount effect below runs
+        // again and reloads the default 7 days over whatever date range the user has picked.
+    }, []);
 
     const fetchCalls = useCallback(async (params?: {
         from?: Date; to?: Date; provider?: string; force?: boolean;
@@ -396,25 +398,6 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     }, [fetchLeads, fetchBalances, fetchMasterMetrics, fetchWhatsappMetrics]);
 
     const router = useRouter();
-
-    // Track whether we've already done the one-time 90-day fallback
-    const didAutoExpand = useRef(false);
-
-    // After the initial 7-day fetch completes, if we got no leads,
-    // re-fetch everything with a 90-day window so pages always have data to show.
-    useEffect(() => {
-        if (loadingLeads || loadingMasterMetrics || loadingWhatsappMetrics) return;
-        if (didAutoExpand.current) return;
-        didAutoExpand.current = true;
-
-        if (leads.length === 0) {
-            const from = subDays(startOfDay(new Date()), 7);
-            const to = endOfDay(new Date());
-            // Only expand raw leads data — metrics are controlled per-page
-            fetchLeads({ from, to });
-        }
-    }, [loadingLeads, loadingMasterMetrics, loadingWhatsappMetrics,
-        leads, fetchLeads]);
 
     useEffect(() => {
         // Master Dashboard strategy: Fetch everything on mount
