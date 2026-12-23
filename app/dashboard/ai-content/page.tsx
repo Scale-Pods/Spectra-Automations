@@ -2460,30 +2460,15 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
                                            ------------------------------------------------------------- */
                                         <div className="space-y-2">
                                             {(activeVideoJob?.output_video_url || activeVideoJob?.final_video_url || activeVideoJob?.status === 'completed') ? (
-                                                <div className="space-y-2">
-                                                    <Button
-                                                        type="button"
-                                                        onClick={() => {
-                                                            setActiveOutputTab('visual_assets');
-                                                            handleRefreshVideoStatus();
-                                                        }}
-                                                        className="w-full h-12 bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-600 hover:from-emerald-700 hover:to-cyan-700 text-white font-bold rounded-2xl shadow-md text-sm gap-2"
-                                                    >
-                                                        <CheckCircle className="h-4 w-4" />
-                                                        <span>Video Render Ready · View Reel in Studio</span>
-                                                    </Button>
-                                                    <div className="flex items-center justify-between text-[11px] px-1 text-slate-500">
-                                                        <span>Rendered with Google Veo AI</span>
-                                                        <button
-                                                            type="button"
-                                                            onClick={handleGenerateVideoBrief}
-                                                            disabled={isGeneratingVideoBrief}
-                                                            className="text-violet-600 hover:underline font-semibold"
-                                                        >
-                                                            Create New Brief
-                                                        </button>
-                                                    </div>
-                                                </div>
+                                                <Button
+                                                    type="button"
+                                                    onClick={handleGenerateVideoBrief}
+                                                    disabled={isGeneratingVideoBrief}
+                                                    className="w-full h-12 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 text-white font-bold rounded-2xl shadow-md text-sm gap-2"
+                                                >
+                                                    {isGeneratingVideoBrief ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+                                                    <span>{isGeneratingVideoBrief ? 'Creating Brief...' : 'Create New Brief'}</span>
+                                                </Button>
                                             ) : isRenderingVideo || activeVideoJob?.status === 'rendering' ? (
                                                 <div className="space-y-2">
                                                     <Button
