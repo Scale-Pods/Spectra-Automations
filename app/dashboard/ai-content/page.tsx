@@ -72,11 +72,9 @@ import {
     Film,
     Mic,
     VolumeX,
-    Captions,
     Wand2,
     Pencil,
     Edit3,
-    GitCompare,
     SplitSquareVertical
 } from "lucide-react";
 
@@ -147,8 +145,6 @@ export default function AIContentStudioPage() {
     const [videoResolution, setVideoResolution] = useState<'720p' | '1080p' | '4k'>('1080p');
     const [videoWantsVoiceover, setVideoWantsVoiceover] = useState<boolean>(true);
     const [videoWantsMusic, setVideoWantsMusic] = useState<boolean>(false);
-    const [videoWantsSubtitles, setVideoWantsSubtitles] = useState<boolean>(true);
-    const [videoSubtitleStyle, setVideoSubtitleStyle] = useState<'bold_yellow' | 'clean_white' | 'karaoke_pop'>('bold_yellow');
     const [activeVideoJob, setActiveVideoJob] = useState<any>(null);
     const [isGeneratingVideoBrief, setIsGeneratingVideoBrief] = useState<boolean>(false);
     const [isRenderingVideo, setIsRenderingVideo] = useState<boolean>(false);
@@ -184,10 +180,6 @@ export default function AIContentStudioPage() {
     const [isEditingVideo, setIsEditingVideo] = useState(false);
     const [imageEditInstructions, setImageEditInstructions] = useState('');
     const [isEditingImage, setIsEditingImage] = useState(false);
-    const [isCompareModalOpen, setIsCompareModalOpen] = useState(false);
-    const [compareTargetVersionId, setCompareTargetVersionId] = useState<string | null>(null);
-    const [isImageCompareOpen, setIsImageCompareOpen] = useState(false);
-    const [compareImageVersionId, setCompareImageVersionId] = useState<string | null>(null);
 
     // Sequential Generation Steps (1: Asset Format -> 2: Model & Direction -> 3: Brief & Generate)
     const [activeStep, setActiveStep] = useState<1 | 2 | 3>(1);
@@ -195,7 +187,7 @@ export default function AIContentStudioPage() {
     const [webhookResult, setWebhookResult] = useState<any>(null);
     const [copiedKey, setCopiedKey] = useState<string | null>(null);
     const [showPayloadModal, setShowPayloadModal] = useState(false);
-    const [activeOutputTab, setActiveOutputTab] = useState<'visual_assets' | 'copy' | 'visual_prompt' | 'history' | 'webhook'>('visual_assets');
+    const [activeOutputTab, setActiveOutputTab] = useState<'visual_assets' | 'copy' | 'history'>('visual_assets');
     const [imageLoadErrors, setImageLoadErrors] = useState<Record<string, boolean>>({});
 
     // Resilient display URL resolver: routes via server proxy (bypasses private bucket, domain mismatch, and CORS)
@@ -324,31 +316,8 @@ export default function AIContentStudioPage() {
         return currentVideoLineage[0];
     }, [currentVideoLineage, activeVideoJob]);
 
-    const compareTargetJob = useMemo(() => {
-        if (currentVideoLineage.length <= 1) return null;
-        if (compareTargetVersionId) {
-            const found = currentVideoLineage.find(j => j.id === compareTargetVersionId);
-            if (found) return found;
-        }
-        // If active video is the original, compare against latest version
-        if (activeVideoJob?.id === originalVideoJob?.id) {
-            return currentVideoLineage[currentVideoLineage.length - 1];
-        }
-        // Otherwise compare against the original video
-        return originalVideoJob;
-    }, [currentVideoLineage, activeVideoJob, originalVideoJob, compareTargetVersionId]);
-
     // Image versions of the creative on screen
     const currentImageVersions = useMemo(() => imageVersions(activeJob, recentJobs), [activeJob, recentJobs]);
-    const compareImageJob = useMemo(() => {
-        if (currentImageVersions.length <= 1) return null;
-        const chosen = currentImageVersions.find(j => j.id === compareImageVersionId && j.id !== activeJob?.id);
-        if (chosen) return chosen;
-        // Compare with the original, or with the latest when the original is on screen
-        const original = currentImageVersions[0];
-        return original.id === activeJob?.id ? currentImageVersions[currentImageVersions.length - 1] : original;
-    }, [currentImageVersions, compareImageVersionId, activeJob]);
-
     const showImageVersion = (job: any) => {
         setActiveJob(job);
         setJobStatus(job.status);
@@ -693,8 +662,7 @@ export default function AIContentStudioPage() {
                     durationS: videoDurationS,
                     wantsVoiceover: videoWantsVoiceover,
                     wantsMusic: videoWantsMusic,
-                    wantsSubtitles: videoWantsSubtitles,
-                    subtitleStyle: videoSubtitleStyle,
+                    wantsSubtitles: false,
                     engine: videoEngine,
                     resolution: videoResolution,
                     videoType: 'generated_clips',
@@ -763,8 +731,7 @@ export default function AIContentStudioPage() {
                     action: 'render',
                     jobId: targetJobId,
                     ...(overrideEngine ? { overrideEngine } : {}),
-                    wantsSubtitles: videoWantsSubtitles,
-                    subtitleStyle: videoSubtitleStyle,
+                    wantsSubtitles: false,
                     shots_json: activeVideoJob?.shots_json,
                     voiceover_script: activeVideoJob?.voiceover_script,
                     baseWebhookUrl: webhookUrl.trim(),
@@ -867,8 +834,7 @@ export default function AIContentStudioPage() {
                     jobId: targetJobId,
                     edit_instructions: videoEditInstructions.trim(),
                     shots_json: activeVideoJob?.shots_json,
-                    wantsSubtitles: videoWantsSubtitles,
-                    subtitleStyle: videoSubtitleStyle,
+                    wantsSubtitles: false,
                     baseWebhookUrl: webhookUrl.trim(),
                     renderWebhookUrl: videoRenderWebhookUrl.trim()
                 })
@@ -1008,9 +974,6 @@ Direct Message: "${generatedOutput.whatsappMessage}"
 --- AI VISUAL PROMPT ---
 Original Prompt:
 ${generatedOutput.visualPrompt}
-
-Enhanced Prompt (by GPT-4.1-mini):
-${activeJob?.enhanced_image_prompt || 'N/A'}
 
 --- GENERATED ASSET URLS ---
 ${(activeJob?.image_urls || []).join('\n') || 'None generated yet'}
@@ -1665,123 +1628,37 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
                                             </div>
                                         </div>
 
-                                        {/* Audio, Narration & Subtitles Options */}
-                                        <div className="space-y-2 pt-2 border-t border-slate-100">
-                                            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                                                {/* Option 1: OpenAI TTS-1 Voiceover */}
-                                                <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3">
-                                                    <div className="flex items-center gap-2.5 min-w-0">
-                                                        <div className={`p-2 rounded-xl transition-colors flex-shrink-0 ${videoWantsVoiceover ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-500'}`}>
-                                                            <Mic className="h-4 w-4" />
-                                                        </div>
-                                                        <div className="min-w-0">
-                                                            <span className="text-xs font-bold text-slate-800 block truncate">OpenAI TTS-1 Voice</span>
-                                                            <span className="text-[10px] text-slate-400 block truncate">Synthesizes speech script</span>
-                                                        </div>
-                                                    </div>
-                                                    <button
-                                                        type="button"
-                                                        role="switch"
-                                                        aria-checked={videoWantsVoiceover}
-                                                        onClick={() => setVideoWantsVoiceover(!videoWantsVoiceover)}
-                                                        className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out ${
-                                                            videoWantsVoiceover ? 'bg-emerald-600' : 'bg-slate-300'
-                                                        }`}
-                                                    >
-                                                        <span
-                                                            className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
-                                                                videoWantsVoiceover ? 'translate-x-5' : 'translate-x-0'
-                                                            }`}
-                                                        />
-                                                    </button>
-                                                </div>
-
-                                                {/* Option 2: Background Music Track */}
-                                                <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3">
-                                                    <div className="flex items-center gap-2.5 min-w-0">
-                                                        <div className={`p-2 rounded-xl transition-colors flex-shrink-0 ${videoWantsMusic ? 'bg-violet-100 text-violet-700' : 'bg-slate-200 text-slate-500'}`}>
-                                                            <Music className="h-4 w-4" />
-                                                        </div>
-                                                        <div className="min-w-0">
-                                                            <span className="text-xs font-bold text-slate-800 block truncate">Background Music</span>
-                                                            <span className="text-[10px] text-slate-400 block truncate">UAE lifestyle soundscape</span>
-                                                        </div>
-                                                    </div>
-                                                    <button
-                                                        type="button"
-                                                        role="switch"
-                                                        aria-checked={videoWantsMusic}
-                                                        onClick={() => setVideoWantsMusic(!videoWantsMusic)}
-                                                        className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out ${
-                                                            videoWantsMusic ? 'bg-violet-600' : 'bg-slate-300'
-                                                        }`}
-                                                    >
-                                                        <span
-                                                            className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
-                                                                videoWantsMusic ? 'translate-x-5' : 'translate-x-0'
-                                                            }`}
-                                                        />
-                                                    </button>
-                                                </div>
-
-                                                {/* Option 3: Dynamic Animated Subtitles */}
-                                                <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3">
-                                                    <div className="flex items-center gap-2.5 min-w-0">
-                                                        <div className={`p-2 rounded-xl transition-colors flex-shrink-0 ${videoWantsSubtitles ? 'bg-amber-100 text-amber-700' : 'bg-slate-200 text-slate-500'}`}>
-                                                            <Captions className="h-4 w-4" />
-                                                        </div>
-                                                        <div className="min-w-0">
-                                                            <span className="text-xs font-bold text-slate-800 block truncate">Burned-In Subtitles</span>
-                                                            <span className="text-[10px] text-slate-400 block truncate">Viral animated captions</span>
-                                                        </div>
-                                                    </div>
-                                                    <button
-                                                        type="button"
-                                                        role="switch"
-                                                        aria-checked={videoWantsSubtitles}
-                                                        onClick={() => setVideoWantsSubtitles(!videoWantsSubtitles)}
-                                                        className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out ${
-                                                            videoWantsSubtitles ? 'bg-amber-500' : 'bg-slate-300'
-                                                        }`}
-                                                    >
-                                                        <span
-                                                            className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
-                                                                videoWantsSubtitles ? 'translate-x-5' : 'translate-x-0'
-                                                            }`}
-                                                        />
-                                                    </button>
-                                                </div>
-                                            </div>
-
-                                            {/* Subtitle Typography Preset Pills when enabled */}
-                                            {videoWantsSubtitles && (
-                                                <div className="flex flex-wrap items-center justify-between p-2.5 rounded-xl bg-amber-50/70 border border-amber-200/70 text-xs text-amber-950 gap-2">
-                                                    <span className="font-semibold flex items-center gap-1.5 text-[11px]">
-                                                        <Captions className="h-3.5 w-3.5 text-amber-600" />
-                                                        <span>Subtitle Style:</span>
+                                        {/* Audio options */}
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3 border-t border-slate-100">
+                                            {[
+                                                { label: 'AI Voiceover', hint: 'A spoken narration of the video script', icon: Mic, on: videoWantsVoiceover, set: setVideoWantsVoiceover },
+                                                { label: 'Background Music', hint: 'A UAE lifestyle soundtrack under the video', icon: Music, on: videoWantsMusic, set: setVideoWantsMusic },
+                                            ].map(({ label, hint, icon: Icon, on, set }) => (
+                                                <button
+                                                    key={label}
+                                                    type="button"
+                                                    role="switch"
+                                                    aria-checked={on}
+                                                    onClick={() => set(!on)}
+                                                    className={`flex items-start gap-3 p-4 rounded-2xl border-2 text-left transition-all ${
+                                                        on ? 'border-violet-500 bg-violet-50/70 shadow-sm' : 'border-slate-200 bg-white hover:border-slate-300'
+                                                    }`}
+                                                >
+                                                    <span className={`p-2.5 rounded-xl flex-shrink-0 ${on ? 'bg-violet-600 text-white' : 'bg-slate-100 text-slate-500'}`}>
+                                                        <Icon className="h-5 w-5" />
                                                     </span>
-                                                    <div className="flex items-center gap-1.5">
-                                                        {[
-                                                            { id: 'bold_yellow', label: 'Bold Yellow (Reels Pop)' },
-                                                            { id: 'clean_white', label: 'Clean White (Modern)' },
-                                                            { id: 'karaoke_pop', label: 'Karaoke Pop' }
-                                                        ].map(st => (
-                                                            <button
-                                                                key={st.id}
-                                                                type="button"
-                                                                onClick={() => setVideoSubtitleStyle(st.id as any)}
-                                                                className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border transition-all ${
-                                                                    videoSubtitleStyle === st.id
-                                                                        ? 'bg-amber-500 text-white border-amber-600 shadow-2xs'
-                                                                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-                                                                }`}
-                                                            >
-                                                                {st.label}
-                                                            </button>
-                                                        ))}
-                                                    </div>
-                                                </div>
-                                            )}
+                                                    <span className="flex-1 min-w-0">
+                                                        <span className="block text-sm font-bold text-slate-900">{label}</span>
+                                                        <span className="block text-xs text-slate-500 leading-snug mt-0.5">{hint}</span>
+                                                        <span className={`inline-block mt-2 text-[10px] font-bold uppercase tracking-wide ${on ? 'text-violet-700' : 'text-slate-400'}`}>
+                                                            {on ? 'On' : 'Off'}
+                                                        </span>
+                                                    </span>
+                                                    <span className={`relative inline-flex h-6 w-11 flex-shrink-0 rounded-full transition-colors ${on ? 'bg-violet-600' : 'bg-slate-300'}`}>
+                                                        <span className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${on ? 'translate-x-5' : 'translate-x-0'}`} />
+                                                    </span>
+                                                </button>
+                                            ))}
                                         </div>
                                     </div>
                                 ) : (
@@ -2177,7 +2054,7 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
                                                     {editorVideoCost.formattedRate}
                                                 </span>
                                                 <span className="text-[10px] text-slate-400">
-                                                    ({videoShotCount} shots · {videoDurationS}s/shot · {videoResolution} · {videoWantsSubtitles ? 'CC Subtitles' : 'No Subtitles'})
+                                                    ({videoShotCount} shots · {videoDurationS}s/shot · {videoResolution})
                                                 </span>
                                             </>
                                         ) : (
@@ -2714,18 +2591,6 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
                             </button>
                             <button
                                 type="button"
-                                onClick={() => setActiveOutputTab('visual_prompt')}
-                                className={`pb-2.5 font-bold transition-all border-b-2 flex items-center gap-1.5 px-2 ${
-                                    activeOutputTab === 'visual_prompt'
-                                        ? 'border-violet-600 text-violet-700'
-                                        : 'border-transparent text-slate-500 hover:text-slate-800'
-                                }`}
-                            >
-                                <Sparkles className="h-3.5 w-3.5" />
-                                <span>Enhanced Prompt</span>
-                            </button>
-                            <button
-                                type="button"
                                 onClick={() => setActiveOutputTab('history')}
                                 className={`pb-2.5 font-bold transition-all border-b-2 flex items-center gap-1.5 px-2 ${
                                     activeOutputTab === 'history'
@@ -2800,17 +2665,6 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
                                                         </div>
                                                     </div>
 
-                                                    {currentVideoLineage.length > 1 && (
-                                                        <Button
-                                                            type="button"
-                                                            size="sm"
-                                                            onClick={() => setIsCompareModalOpen(true)}
-                                                            className="bg-white hover:bg-violet-50 text-violet-700 font-bold text-xs h-8 px-3 rounded-xl gap-1.5 border border-violet-300 shadow-2xs hover:shadow-xs transition-all"
-                                                        >
-                                                            <GitCompare className="h-3.5 w-3.5 text-violet-600" />
-                                                            <span>Compare Side-by-Side</span>
-                                                        </Button>
-                                                    )}
                                                 </div>
                                             )}
 
@@ -3298,15 +3152,6 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
                                                         );
                                                     })}
                                                 </div>
-                                                <Button
-                                                    type="button"
-                                                    size="sm"
-                                                    onClick={() => setIsImageCompareOpen(true)}
-                                                    className="bg-white hover:bg-violet-50 text-violet-700 font-bold text-xs h-8 px-3 rounded-xl gap-1.5 border border-violet-300"
-                                                >
-                                                    <GitCompare className="h-3.5 w-3.5 text-violet-600" />
-                                                    <span>Compare Side-by-Side</span>
-                                                </Button>
                                             </div>
                                             {lineageOf(activeJob)?.revision_notes && (
                                                 <p className="text-[11px] text-indigo-800 italic">
@@ -3355,27 +3200,6 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
                                         </div>
                                     ) : activeJob?.image_urls && activeJob.image_urls.length > 0 ? (
                                         <div className="space-y-4">
-                                            {/* Enhanced Prompt Callout if Available */}
-                                            {activeJob?.enhanced_image_prompt && (
-                                                <div className="p-3 rounded-2xl bg-emerald-50/70 border border-emerald-200 text-xs space-y-1">
-                                                    <div className="flex items-center justify-between text-emerald-900 font-bold text-[11px]">
-                                                        <span className="flex items-center gap-1">
-                                                            <Sparkles className="h-3 w-3 text-emerald-600" />
-                                                            Prompt Enhanced by GPT-4.1-mini:
-                                                        </span>
-                                                        <button
-                                                            onClick={() => copyText(activeJob.enhanced_image_prompt, 'enhanced-p')}
-                                                            className="text-emerald-700 hover:underline text-[10px]"
-                                                        >
-                                                            {copiedKey === 'enhanced-p' ? 'Copied' : 'Copy'}
-                                                        </button>
-                                                    </div>
-                                                    <p className="text-emerald-800 line-clamp-2 italic">
-                                                        "{activeJob.enhanced_image_prompt}"
-                                                    </p>
-                                                </div>
-                                            )}
-
                                             {/* Generated Visual Assets Preview */}
                                             {activeJob.image_urls.length === 1 ? (
                                                 /* Hero Single Variant Preview (Spacious & Clean) */
@@ -3757,71 +3581,6 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
                                 </div>
                             )}
 
-                            {/* TAB 2: VISUAL PROMPTS (ORIGINAL & ENHANCED) */}
-                            {activeOutputTab === 'visual_prompt' && (
-                                <div className="space-y-4">
-                                    {/* Enhanced Prompt (from GPT-4.1-mini) */}
-                                    {activeJob?.enhanced_image_prompt && (
-                                        <div className="space-y-1.5">
-                                            <div className="flex items-center justify-between text-xs font-semibold text-emerald-700">
-                                                <span className="flex items-center gap-1 font-bold">
-                                                    <Sparkles className="h-3.5 w-3.5" />
-                                                    Enhanced by OpenAI GPT-4.1-mini (Live)
-                                                </span>
-                                                <button
-                                                    onClick={() => copyText(activeJob.enhanced_image_prompt, 'vp-enh')}
-                                                    className="text-emerald-700 hover:underline flex items-center gap-1 font-bold text-xs"
-                                                >
-                                                    {copiedKey === 'vp-enh' ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-                                                    <span>{copiedKey === 'vp-enh' ? 'Copied' : 'Copy'}</span>
-                                                </button>
-                                            </div>
-                                            <div className="p-3 rounded-xl bg-slate-900 text-emerald-300 font-mono text-xs leading-relaxed max-h-48 overflow-y-auto border border-emerald-900/50">
-                                                {activeJob.enhanced_image_prompt}
-                                            </div>
-                                        </div>
-                                    )}
-
-                                    {/* Original Input Prompt */}
-                                    <div className="space-y-1.5">
-                                        <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-                                            <span>Original Visual Brief</span>
-                                            <button
-                                                onClick={() => copyText(generatedOutput.visualPrompt, 'vp-orig')}
-                                                className="text-violet-600 hover:text-violet-700 flex items-center gap-1 font-bold text-xs"
-                                            >
-                                                {copiedKey === 'vp-orig' ? <Check className="h-3 w-3 text-emerald-600" /> : <Copy className="h-3 w-3" />}
-                                                <span>{copiedKey === 'vp-orig' ? 'Copied' : 'Copy'}</span>
-                                            </button>
-                                        </div>
-                                        <div className="p-3 rounded-xl bg-slate-900 text-cyan-300 font-mono text-xs leading-relaxed max-h-40 overflow-y-auto border border-slate-800">
-                                            {generatedOutput.visualPrompt}
-                                        </div>
-                                    </div>
-
-                                    {/* Visual Parameter Tags */}
-                                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-2">
-                                        <span className="font-bold text-slate-700 block">Active Pipeline Parameters:</span>
-                                        <div className="flex flex-wrap gap-1.5">
-                                            <span className="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-600 text-[11px] font-mono">
-                                                Model: {selectedModel}
-                                            </span>
-                                            <span className="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-600 text-[11px] font-mono">
-                                                Aspect: {resolution === '1080x1080' ? '1:1' : resolution === '1080x1350' ? '4:5' : resolution === '1080x1920' ? '9:16' : '16:9'}
-                                            </span>
-                                            <span className="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-600 text-[11px] font-mono">
-                                                Variants: {variantCount}
-                                            </span>
-                                            {referenceImageUrl && (
-                                                <span className="px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-mono">
-                                                    Reference Active
-                                                </span>
-                                            )}
-                                        </div>
-                                    </div>
-                                </div>
-                            )}
-
                             {/* TAB: PAST GENERATION HISTORY */}
                             {activeOutputTab === 'history' && (
                                 <div className="space-y-3.5">
@@ -4169,55 +3928,6 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
             </div>
 
             {/* LIGHTBOX IMAGE PREVIEW MODAL */}
-            {/* SIDE-BY-SIDE IMAGE VERSION COMPARISON */}
-            {isImageCompareOpen && compareImageJob && activeJob && (
-                <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setIsImageCompareOpen(false)}>
-                    <div className="bg-white rounded-3xl w-full max-w-4xl max-h-[90vh] overflow-y-auto p-5 space-y-4" onClick={(e) => e.stopPropagation()}>
-                        <div className="flex flex-wrap items-center justify-between gap-3">
-                            <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                                <GitCompare className="h-5 w-5 text-violet-600" /> Image Version Comparison
-                            </h3>
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                                <span className="text-[11px] text-slate-500">Compare with:</span>
-                                {currentImageVersions.filter(j => j.id !== activeJob.id).map(j => (
-                                    <button
-                                        key={j.id}
-                                        type="button"
-                                        onClick={() => setCompareImageVersionId(j.id)}
-                                        className={`px-2.5 py-1 rounded-lg text-xs font-bold ${j.id === compareImageJob.id ? 'bg-violet-600 text-white' : 'bg-slate-100 text-slate-700'}`}
-                                    >
-                                        v{versionOf(j)}
-                                    </button>
-                                ))}
-                                <Button type="button" size="sm" variant="outline" onClick={() => setIsImageCompareOpen(false)} className="h-7 text-xs rounded-lg">
-                                    Close
-                                </Button>
-                            </div>
-                        </div>
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            {[compareImageJob, activeJob].sort((a, b) => versionOf(a) - versionOf(b)).map(job => {
-                                const urls: string[] = job.post_type === 'carousel' && Array.isArray(job.slides_json) && job.slides_json.some((s: any) => s.image_url)
-                                    ? job.slides_json.map((s: any) => s.image_url).filter(Boolean)
-                                    : job.image_urls || [];
-                                return (
-                                    <div key={job.id} className="space-y-2">
-                                        <p className="text-xs font-bold text-slate-800">
-                                            v{versionOf(job)} {versionOf(job) === 1 ? '(Original)' : ''}
-                                        </p>
-                                        {urls.length > 0 ? urls.map((u) => (
-                                            <img key={u} src={getDisplayImageUrl(u)} alt={`Version ${versionOf(job)}`} className="w-full rounded-2xl border border-slate-200 bg-slate-950" />
-                                        )) : (
-                                            <p className="text-xs text-slate-500 py-10 text-center bg-slate-50 rounded-2xl">No image for this version.</p>
-                                        )}
-                                        {lineageOf(job)?.revision_notes && <p className="text-[11px] text-indigo-800 italic">&quot;{lineageOf(job)?.revision_notes}&quot;</p>}
-                                    </div>
-                                );
-                            })}
-                        </div>
-                    </div>
-                </div>
-            )}
-
             {lightboxImageUrl && (
                 <div 
                     className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
@@ -4374,184 +4084,6 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
                 </DialogContent>
             </Dialog>
 
-            {/* SIDE-BY-SIDE VIDEO VERSION COMPARISON MODAL */}
-            <Dialog open={isCompareModalOpen} onOpenChange={setIsCompareModalOpen}>
-                <DialogContent className="sm:max-w-5xl rounded-3xl bg-white p-6 max-h-[92vh] overflow-y-auto">
-                    <DialogHeader>
-                        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                            <div>
-                                <DialogTitle className="text-lg font-bold text-slate-900 flex items-center gap-2">
-                                    <GitCompare className="h-5 w-5 text-violet-600" />
-                                    Video Version Comparison
-                                </DialogTitle>
-                                <DialogDescription className="text-xs text-slate-500 mt-0.5">
-                                    Compare original master video side-by-side with your revised video to review changes in lighting, angles, and pacing.
-                                </DialogDescription>
-                            </div>
-                            {currentVideoLineage.length > 2 && (
-                                <div className="flex items-center gap-1.5 bg-slate-100 p-1.5 rounded-2xl flex-wrap">
-                                    <span className="text-[10px] font-bold text-slate-500 px-1">Compare with:</span>
-                                    {currentVideoLineage.filter(j => j.id !== originalVideoJob?.id).map(revJob => (
-                                        <button
-                                            key={revJob.id}
-                                            type="button"
-                                            onClick={() => setCompareTargetVersionId(revJob.id)}
-                                            className={`text-[11px] font-bold px-2.5 py-1 rounded-xl transition-all ${
-                                                (compareTargetJob?.id === revJob.id)
-                                                    ? 'bg-violet-600 text-white shadow-2xs'
-                                                    : 'text-slate-700 hover:bg-white'
-                                            }`}
-                                        >
-                                            v{revJob.editing_notes?.version || 2}
-                                        </button>
-                                    ))}
-                                </div>
-                            )}
-                        </div>
-                    </DialogHeader>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 py-4">
-                        {/* ORIGINAL VIDEO (v1) */}
-                        <div className="rounded-2xl border border-slate-200 p-4 bg-slate-50/70 space-y-3">
-                            <div className="flex items-center justify-between pb-2 border-b border-slate-200/80">
-                                <div className="flex items-center gap-2">
-                                    <span className="w-6 h-6 rounded-full bg-slate-800 text-white flex items-center justify-center text-xs font-bold">
-                                        v1
-                                    </span>
-                                    <div>
-                                        <h4 className="text-xs font-bold text-slate-900">Original Master Video</h4>
-                                        <span className="text-[10px] text-slate-500 font-mono">
-                                            #{originalVideoJob?.id?.slice(0, 8)} · {originalVideoJob?.engine || videoEngine}
-                                        </span>
-                                    </div>
-                                </div>
-                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200 text-slate-800">
-                                    Base Master
-                                </span>
-                            </div>
-
-                            <div className="rounded-xl overflow-hidden bg-black aspect-[9/16] max-h-[440px] flex items-center justify-center mx-auto shadow-sm">
-                                {(originalVideoJob?.output_video_url || originalVideoJob?.final_video_url) ? (
-                                    <video
-                                        controls
-                                        playsInline
-                                        className="w-full h-full object-contain"
-                                        src={originalVideoJob.output_video_url || originalVideoJob.final_video_url}
-                                    />
-                                ) : (
-                                    <div className="text-center p-4 text-slate-400 text-xs">
-                                        <Film className="h-8 w-8 mx-auto mb-2 opacity-50" />
-                                        <span>Original video not rendered yet</span>
-                                    </div>
-                                )}
-                            </div>
-
-                            <div className="flex items-center justify-between pt-1">
-                                <span className="text-[11px] text-slate-500">
-                                    Resolution: <strong className="text-slate-700">{originalVideoJob?.resolution || videoResolution}</strong>
-                                </span>
-                                {(originalVideoJob?.output_video_url || originalVideoJob?.final_video_url) && (
-                                    <a
-                                        href={originalVideoJob.output_video_url || originalVideoJob.final_video_url}
-                                        download={`spectra-v1-${originalVideoJob.id.slice(0, 8)}.mp4`}
-                                        target="_blank"
-                                        rel="noreferrer"
-                                        className="text-xs text-slate-700 hover:text-slate-900 font-semibold flex items-center gap-1 hover:underline"
-                                    >
-                                        <Download className="h-3 w-3" />
-                                        <span>Download v1</span>
-                                    </a>
-                                )}
-                            </div>
-                        </div>
-
-                        {/* REVISED VIDEO (v2+) */}
-                        <div className="rounded-2xl border border-violet-200 p-4 bg-violet-50/40 space-y-3">
-                            <div className="flex items-center justify-between pb-2 border-b border-violet-200/80">
-                                <div className="flex items-center gap-2">
-                                    <span className="w-6 h-6 rounded-full bg-violet-600 text-white flex items-center justify-center text-xs font-bold">
-                                        v{compareTargetJob?.editing_notes?.version || 2}
-                                    </span>
-                                    <div>
-                                        <h4 className="text-xs font-bold text-violet-950">Revised Video Edition</h4>
-                                        <span className="text-[10px] text-violet-700 font-mono">
-                                            #{compareTargetJob?.id?.slice(0, 8)} · {compareTargetJob?.engine || videoEngine}
-                                        </span>
-                                    </div>
-                                </div>
-                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-violet-100 text-violet-800 border border-violet-200">
-                                    AI Revised Edition
-                                </span>
-                            </div>
-
-                            {/* Edit Instructions Box */}
-                            {compareTargetJob?.editing_notes?.revision_notes && (
-                                <div className="p-2.5 rounded-xl bg-white border border-violet-200 text-xs text-violet-900 shadow-2xs">
-                                    <span className="text-[10px] font-bold text-violet-600 uppercase tracking-wider block">
-                                        Requested Changes Applied:
-                                    </span>
-                                    <p className="italic mt-0.5 text-[11px] leading-relaxed">
-                                        &quot;{compareTargetJob.editing_notes.revision_notes}&quot;
-                                    </p>
-                                </div>
-                            )}
-
-                            <div className="rounded-xl overflow-hidden bg-black aspect-[9/16] max-h-[440px] flex items-center justify-center mx-auto shadow-sm">
-                                {(compareTargetJob?.output_video_url || compareTargetJob?.final_video_url) ? (
-                                    <video
-                                        controls
-                                        playsInline
-                                        className="w-full h-full object-contain"
-                                        src={compareTargetJob.output_video_url || compareTargetJob.final_video_url}
-                                    />
-                                ) : compareTargetJob?.status === 'rendering' ? (
-                                    <div className="text-center p-6 text-violet-200 text-xs space-y-2">
-                                        <RefreshCw className="h-7 w-7 mx-auto animate-spin text-violet-400" />
-                                        <p className="font-semibold text-white">Veo AI is rendering revised clips...</p>
-                                        <p className="text-[11px] text-violet-300">
-                                            {compareTargetJob.render_progress?.percent ? `${compareTargetJob.render_progress.percent}% complete` : 'Stitching new clips with Veo'}
-                                        </p>
-                                    </div>
-                                ) : (
-                                    <div className="text-center p-4 text-slate-400 text-xs">
-                                        <Film className="h-8 w-8 mx-auto mb-2 opacity-50" />
-                                        <span>No revised video rendered yet</span>
-                                    </div>
-                                )}
-                            </div>
-
-                            <div className="flex items-center justify-between pt-1">
-                                <span className="text-[11px] text-slate-500">
-                                    Status: <strong className="text-violet-700 capitalize">{compareTargetJob?.status || 'Ready'}</strong>
-                                </span>
-                                {(compareTargetJob?.output_video_url || compareTargetJob?.final_video_url) && (
-                                    <a
-                                        href={compareTargetJob.output_video_url || compareTargetJob.final_video_url}
-                                        download={`spectra-revised-${compareTargetJob.id.slice(0, 8)}.mp4`}
-                                        target="_blank"
-                                        rel="noreferrer"
-                                        className="text-xs bg-violet-600 hover:bg-violet-700 text-white font-bold px-3 py-1 rounded-lg flex items-center gap-1 shadow-2xs"
-                                    >
-                                        <Download className="h-3 w-3" />
-                                        <span>Download v{compareTargetJob.editing_notes?.version || 2}</span>
-                                    </a>
-                                )}
-                            </div>
-                        </div>
-                    </div>
-
-                    <DialogFooter className="border-t border-slate-100 pt-3">
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => setIsCompareModalOpen(false)}
-                            className="rounded-xl text-xs"
-                        >
-                            Close Comparison
-                        </Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
         </div>
     );
 }
