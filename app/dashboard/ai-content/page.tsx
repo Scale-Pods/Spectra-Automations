@@ -3902,7 +3902,7 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
                                         variant="outline"
                                         size="sm"
                                         onClick={() => copyText(`${generatedOutput.headline}\n\n${generatedOutput.caption}\n\nVisual Prompt: ${activeJob?.enhanced_image_prompt || generatedOutput.visualPrompt}`, 'all-copy')}
-                                        className="text-xs rounded-xl border-slate-200 font-semibold"
+                                        className="text-slate-700 hover:text-slate-900 hover:bg-slate-50 bg-white border-slate-200 text-xs rounded-xl font-semibold"
                                     >
                                         {copiedKey === 'all-copy' ? <Check className="h-3.5 w-3.5 mr-1 text-emerald-600" /> : <Copy className="h-3.5 w-3.5 mr-1 text-slate-500" />}
                                         <span>Copy Full Copy Deck</span>
@@ -3912,7 +3912,7 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
                                         variant="outline"
                                         size="sm"
                                         onClick={handleDownloadDeck}
-                                        className="text-xs rounded-xl border-slate-200 font-semibold"
+                                        className="text-slate-700 hover:text-slate-900 hover:bg-slate-50 bg-white border-slate-200 text-xs rounded-xl font-semibold"
                                     >
                                         <Download className="h-3.5 w-3.5 mr-1 text-slate-500" />
                                         <span>Export Brief (.txt)</span>
