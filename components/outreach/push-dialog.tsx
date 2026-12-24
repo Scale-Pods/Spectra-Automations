@@ -12,11 +12,10 @@ const CONFIRM_WORD = "UPDATE";
 export function PushDialog({ campaignId, onClose, onPushed }: { campaignId: string; onClose: () => void; onPushed: () => void }) {
     const [loading, setLoading] = useState(true);
     const [dry, setDry] = useState<any>(null);
-    const [error, setError] = useState<{ message: string; code?: string; report?: any } | null>(null);
+    const [error, setError] = useState<{ message: string; code?: string } | null>(null);
     const [applyDelays, setApplyDelays] = useState(false);
     const [typed, setTyped] = useState("");
     const [wordCopied, setWordCopied] = useState(false);
-    const [showTech, setShowTech] = useState(false);
     const [pushing, setPushing] = useState(false);
     const [done, setDone] = useState<any>(null);
 
@@ -35,7 +34,6 @@ export function PushDialog({ campaignId, onClose, onPushed }: { campaignId: stri
                         : isAccessDenied(res)
                           ? denyMsg(res)
                           : res.message,
-                report: (res as any).copy_push,
             });
             return;
         }
@@ -58,7 +56,7 @@ export function PushDialog({ campaignId, onClose, onPushed }: { campaignId: stri
         });
         setPushing(false);
         if (!res.ok) {
-            setError({ message: res.message, code: res.error_code, report: (res as any).copy_push });
+            setError({ message: res.message, code: res.error_code });
             return;
         }
         setDone(res);
@@ -86,7 +84,6 @@ export function PushDialog({ campaignId, onClose, onPushed }: { campaignId: stri
                         {error && (
                             <Banner>
                                 <div className="font-bold">{error.message}</div>
-                                {error.report && <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap text-[11px]">{JSON.stringify(error.report, null, 2)}</pre>}
                             </Banner>
                         )}
                         {dry && (
@@ -106,14 +103,6 @@ export function PushDialog({ campaignId, onClose, onPushed }: { campaignId: stri
                                         </ul>
                                     </Banner>
                                 )}
-                                <div>
-                                    <div className="text-[10px] font-bold uppercase text-slate-500 mb-1">What will change (nothing has changed yet)</div>
-                                    <CopyPushReport report={dry.copy_push} />
-                                    <button type="button" onClick={() => setShowTech((v) => !v)} className="mt-2 text-[11px] font-semibold text-slate-500 underline">
-                                        {showTech ? "Hide technical details" : "Show technical details"}
-                                    </button>
-                                    {showTech && <pre className="mt-1 max-h-64 overflow-auto rounded-lg bg-slate-50 p-2 text-[11px] text-slate-800 whitespace-pre-wrap">{JSON.stringify(dry.copy_push, null, 2)}</pre>}
-                                </div>
                                 {!done && (
                                     <>
                                         <label className="flex items-center gap-2 text-xs text-slate-700">
@@ -165,27 +154,4 @@ function friendlyWarning(w: string): string {
     if (m?.[1] === "CAMPAIGN_COMPLETED")
         return "This Instantly campaign is marked Completed. The new copy will be saved, but check its schedule and end date before expecting new leads to get emails.";
     return m ? m[2] || m[1] : String(w);
-}
-
-function CopyPushReport({ report }: { report: any }) {
-    if (!report) return <p className="text-xs text-slate-400">No report returned.</p>;
-    // Show per-step before/after when the report has a recognisable list; otherwise raw JSON.
-    const list: any[] | null = Array.isArray(report) ? report : Array.isArray(report.steps) ? report.steps : Array.isArray(report.changes) ? report.changes : Array.isArray(report.diff) ? report.diff : null;
-    const hasBeforeAfter = (x: any) => x && typeof x === "object" && ["before", "after", "current", "new", "proposed"].some((k) => k in x);
-    if (list && list.length && list.every(hasBeforeAfter)) {
-        return (
-            <div className="space-y-2">
-                {list.map((s, i) => (
-                    <div key={i} className="rounded-lg border border-slate-200 p-2 text-xs">
-                        <div className="font-bold mb-1">Step {s.step ?? i + 1}</div>
-                        <div className="grid grid-cols-2 gap-2">
-                            <div className="rounded bg-rose-50 p-2 whitespace-pre-wrap break-words"><div className="text-[10px] font-bold text-rose-700">Before</div>{typeof s.before === "string" ? s.before : JSON.stringify(s.before ?? s.current ?? "", null, 1)}</div>
-                            <div className="rounded bg-emerald-50 p-2 whitespace-pre-wrap break-words"><div className="text-[10px] font-bold text-emerald-700">After</div>{typeof s.after === "string" ? s.after : JSON.stringify(s.after ?? s.new ?? s.proposed ?? "", null, 1)}</div>
-                        </div>
-                    </div>
-                ))}
-            </div>
-        );
-    }
-    return <pre className="max-h-64 overflow-auto rounded-lg bg-slate-50 p-2 text-[11px] whitespace-pre-wrap">{JSON.stringify(report, null, 2)}</pre>;
 }
