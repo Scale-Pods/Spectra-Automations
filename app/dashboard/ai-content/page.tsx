@@ -80,6 +80,13 @@ import {
     SplitSquareVertical
 } from "lucide-react";
 
+/** Notices for the screen: internal service names and addresses are never shown. */
+function plainNotice(message: any, ok: boolean): string {
+    const text = typeof message === "string" ? message.replace(/ via n8n/g, "") : "";
+    if (text && !/n8n|supabase|webhook|workflow|railway|vertex|database|https?:|_jobs/i.test(text)) return text;
+    return ok ? "Your request was sent and is being processed." : "We could not complete this. Please try again.";
+}
+
 export default function AIContentStudioPage() {
     const router = useRouter();
 
@@ -523,7 +530,7 @@ export default function AIContentStudioPage() {
                     setVideoStatusFeedback('Video render completed! Ready to preview & download.');
                 } else if (updated.status === 'rendering') {
                     const pct = updated.render_progress?.percent;
-                    setVideoStatusFeedback(pct !== undefined ? `Rendering in progress: ${pct}% complete` : 'Rendering clips on Railway Veo engine...');
+                    setVideoStatusFeedback(pct !== undefined ? `Rendering in progress: ${pct}% complete` : 'Rendering video clips...');
                 } else if (updated.status === 'failed') {
                     setIsRenderingVideo(false);
                     setVideoStatusFeedback(`Render failed: ${updated.error_detail || 'Please check engine logs'}`);
@@ -720,9 +727,6 @@ export default function AIContentStudioPage() {
                     success: false,
                     error: data.error || 'Failed to generate video brief'
                 });
-                if (data.needsWebhookConfig) {
-                    setIsWebhookModalOpen(true);
-                }
             }
         } catch (err: any) {
             console.error('Video brief creation error:', err);
@@ -787,9 +791,6 @@ export default function AIContentStudioPage() {
                     error: data.error || 'Failed to trigger Workflow 2 (spectra-video-render)'
                 });
                 setIsRenderingVideo(false);
-                if (data.needsWebhookConfig) {
-                    setIsWebhookModalOpen(true);
-                }
             }
         } catch (err: any) {
             console.error('Video render trigger error:', err);
@@ -1218,10 +1219,6 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
                                 <Sparkles className="h-3.5 w-3.5 text-violet-600" />
                                 Spectra AI Content Studio
                             </span>
-                            <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-semibold border border-emerald-200 flex items-center gap-1.5">
-                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                                n8n &amp; Supabase Active
-                            </span>
                             <a 
                                 href="https://www.spectradubai.com/" 
                                 target="_blank" 
@@ -1236,7 +1233,7 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
                             AI Marketing Creative Studio
                         </h1>
                         <p className="text-xs sm:text-sm text-slate-500 max-w-2xl leading-relaxed">
-                            Generate and refine production-ready Dubai property maintenance ad visuals, cinematic reels, and ad copy decks with seamless in-place AI regeneration.
+                            Generate and refine production-ready Dubai property maintenance ad visuals, cinematic reels, and ad copy decks with easy AI revisions.
                         </p>
                     </div>
 
@@ -1253,31 +1250,6 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
                             <span>History ({recentJobs.length + recentVideoJobs.length})</span>
                         </Button>
 
-                        {/* Webhook Settings Pill */}
-                        {(() => {
-                            const hasVideoWebhooks = Boolean((videoBriefWebhookUrl && videoRenderWebhookUrl) || webhookUrl);
-                            const isConnected = isVideoFormat ? hasVideoWebhooks : Boolean(webhookUrl);
-                            return (
-                                <button
-                                    type="button"
-                                    onClick={() => setIsWebhookModalOpen(true)}
-                                    className={`px-3 py-2 rounded-xl border text-xs font-semibold flex items-center gap-2 transition-all shadow-2xs h-10 ${
-                                        isConnected
-                                            ? 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100/70'
-                                            : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100/70'
-                                    }`}
-                                >
-                                    <span className={`w-2 h-2 rounded-full ${isConnected ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'}`} />
-                                    <span className="truncate max-w-[150px] sm:max-w-none">
-                                        {isVideoFormat
-                                            ? (isConnected ? 'Video Webhooks Ready' : 'Configure Video Webhooks')
-                                            : (isConnected ? 'Webhook Connected' : 'Configure Webhook')}
-                                    </span>
-                                    <Settings className="h-3.5 w-3.5 text-slate-400 ml-0.5" />
-                                </button>
-                            );
-                        })()}
-
                         {/* Primary Generate Button */}
                         <Button
                             onClick={handleGenerateAndDispatch}
@@ -1288,7 +1260,7 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
                                 <>
                                     <RefreshCw className="h-4 w-4 animate-spin text-white" />
                                     <span>
-                                        {jobStatus === 'pending' ? 'Queued in Supabase...' : 'Synthesizing with AI...'}
+                                        {jobStatus === 'pending' ? 'Queued...' : 'Synthesizing with AI...'}
                                     </span>
                                 </>
                             ) : (
@@ -1346,30 +1318,14 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
                         </div>
                         <div className="space-y-1">
                             <h4 className="text-sm font-bold flex items-center gap-2">
-                                {webhookResult.success 
-                                    ? `Job Created in Supabase & Dispatched` 
-                                    : "Studio Pipeline Notice"}
-                                {webhookResult.latencyMs && (
-                                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-200 text-emerald-800 font-mono font-medium">
-                                        {webhookResult.latencyMs}ms
-                                    </span>
-                                )}
+                                {webhookResult.success ? "Request sent" : "Something needs attention"}
                             </h4>
                             <p className="text-xs text-slate-700">
-                                {webhookResult.message || webhookResult.error || (webhookResult.url ? `Dispatched to ${webhookResult.url}` : '')}
+                                {plainNotice(webhookResult.message || webhookResult.error, webhookResult.success)}
                             </p>
                         </div>
                     </div>
                     <div className="flex items-center gap-2 flex-shrink-0">
-                        <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => setShowPayloadModal(true)}
-                            className="text-xs font-semibold bg-white text-slate-800 hover:bg-slate-50 hover:text-slate-900 border-slate-300 rounded-xl"
-                        >
-                            <Code className="h-3.5 w-3.5 mr-1.5 text-violet-600" />
-                            <span>Inspect Job</span>
-                        </Button>
                     </div>
                 </div>
             )}
@@ -1483,7 +1439,7 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
                                     <span className="flex items-center gap-2">
                                         <span className="w-2 h-2 rounded-full bg-violet-500" />
                                         {isImageFormat ? (
-                                            <span><strong>Single Ad Image:</strong> High-res photorealistic visual rendering via OpenAI or Gemini with Supabase storage.</span>
+                                            <span><strong>Single Ad Image:</strong> High-res photorealistic visual rendering via OpenAI or Gemini .</span>
                                         ) : format === 'carousel' ? (
                                             <span><strong>Educational Carousel:</strong> Multi-slide swipe deck with individual slide prompts & captions.</span>
                                         ) : (
@@ -2167,7 +2123,7 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
                                                     className="text-xs h-9 bg-white font-mono"
                                                 />
                                                 <span className="text-[10px] text-slate-500 block">
-                                                    Your n8n workflow will download this reference and run image editing/guided generation.
+                                                    This image is used as the reference for your new creative.
                                                 </span>
                                             </div>
                                         </div>
@@ -2477,10 +2433,10 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
                                                         className="w-full h-12 bg-gradient-to-r from-cyan-600 via-teal-600 to-emerald-600 hover:from-cyan-700 hover:to-emerald-700 text-white font-bold rounded-2xl shadow-md text-sm gap-2"
                                                     >
                                                         <RefreshCw className={`h-4 w-4 ${isRefreshingVideoStatus ? 'animate-spin' : ''}`} />
-                                                        <span>{isRefreshingVideoStatus ? 'Checking Video Engine...' : 'Check Video Render Status (Railway)'}</span>
+                                                        <span>{isRefreshingVideoStatus ? 'Checking Video Engine...' : 'Check Video Render Status'}</span>
                                                     </Button>
                                                     <div className="flex items-center justify-between text-[11px] px-1 text-slate-500">
-                                                        <span>Rendering clips on Railway Veo engine...</span>
+                                                        <span>Rendering video clips...</span>
                                                         <button
                                                             type="button"
                                                             onClick={() => handleRefreshVideoStatus()}
@@ -2500,7 +2456,7 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
                                                     {isGeneratingVideoBrief ? (
                                                         <>
                                                             <RefreshCw className="h-4 w-4 animate-spin text-white" />
-                                                            <span>Workflow 1: Synthesizing Brief & Voiceover...</span>
+                                                            <span>Writing brief and voiceover...</span>
                                                         </>
                                                     ) : (
                                                         <>
@@ -2519,7 +2475,7 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
                                                         {isRenderingVideo ? (
                                                             <>
                                                                 <RefreshCw className="h-4 w-4 animate-spin text-white" />
-                                                                <span>Workflow 2: Railway Veo Engine Rendering Video...</span>
+                                                                <span>Rendering video...</span>
                                                             </>
                                                         ) : (
                                                             <>
@@ -2556,14 +2512,14 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
                                                     <RefreshCw className="h-4 w-4 animate-spin" />
                                                     <span>
                                                         {jobStatus === 'pending'
-                                                            ? 'Queueing Job in Supabase...'
-                                                            : 'n8n Worker Generating Images & Enhancing Prompt...'}
+                                                            ? 'Queueing...'
+                                                            : 'Generating images...'}
                                                     </span>
                                                 </>
                                             ) : (
                                                 <>
                                                     <Sparkles className="h-4 w-4" />
-                                                    <span>Generate Visuals via n8n & Supabase</span>
+                                                    <span>Generate Visuals</span>
                                                 </>
                                             )}
                                         </Button>
@@ -2625,7 +2581,7 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
                                         onClick={() => handleRefreshVideoStatus()}
                                         disabled={isRefreshingVideoStatus}
                                         className="h-7 text-[11px] px-2.5 rounded-xl border-slate-200 hover:border-violet-300 text-slate-700 hover:text-violet-700 bg-white shadow-2xs gap-1.5 transition-all"
-                                        title="Fetch latest render status directly from Railway video engine"
+                                        title="Fetch the latest render status"
                                     >
                                         <RefreshCw className={`h-3 w-3 ${isRefreshingVideoStatus ? 'animate-spin text-violet-600' : 'text-slate-500'}`} />
                                         <span>{isRefreshingVideoStatus ? 'Checking...' : 'Refresh Video Status'}</span>
@@ -2785,18 +2741,6 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
                                     </span>
                                 )}
                             </button>
-                            <button
-                                type="button"
-                                onClick={() => setActiveOutputTab('webhook')}
-                                className={`pb-2.5 font-bold transition-all border-b-2 flex items-center gap-1.5 px-2 ${
-                                    activeOutputTab === 'webhook'
-                                        ? 'border-violet-600 text-violet-700'
-                                        : 'border-transparent text-slate-500 hover:text-slate-800'
-                                }`}
-                            >
-                                <Code className="h-3.5 w-3.5" />
-                                <span>Job State</span>
-                            </button>
                         </div>
 
                         <CardContent className="p-5 space-y-4">
@@ -2921,9 +2865,6 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
                                                             GPT-4o is crafting shot cinematography, pacing, on-screen copy & OpenAI TTS-1 voiceover...
                                                         </p>
                                                     </div>
-                                                    <div className="text-[11px] font-mono text-slate-500 bg-white/70 py-1.5 px-3 rounded-xl inline-block border border-violet-200">
-                                                        Workflow: spectra-video-brief
-                                                    </div>
                                                 </div>
                                             ) : (activeVideoJob?.output_video_url || activeVideoJob?.final_video_url || activeVideoJob?.status === 'completed') ? (
                                                 /* FINAL RENDERED VIDEO PLAYER */
@@ -2957,7 +2898,7 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
                                                                     onClick={() => handleRefreshVideoStatus()}
                                                                     disabled={isRefreshingVideoStatus}
                                                                     className="text-[11px] text-slate-300 hover:text-white hover:bg-slate-800 rounded-lg h-8 px-2.5"
-                                                                    title="Re-check status and metrics from Railway engine"
+                                                                    title="Re-check the render status"
                                                                 >
                                                                     <RefreshCw className={`h-3 w-3 mr-1 ${isRefreshingVideoStatus ? 'animate-spin text-cyan-400' : ''}`} />
                                                                     <span>Sync</span>
@@ -3067,7 +3008,7 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
                                                             Veo AI Rendering Video Clips
                                                         </h4>
                                                         <p className="text-xs text-cyan-800 mt-1 max-w-sm mx-auto">
-                                                            Railway render engine is generating {activeVideoJob?.shots_json?.length || videoShotCount} Veo clips and stitching audio via FFmpeg...
+                                                            Generating {activeVideoJob?.shots_json?.length || videoShotCount} Veo clips and adding audio...
                                                         </p>
                                                     </div>
 
@@ -3088,9 +3029,6 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
                                                     )}
 
                                                     <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-                                                        <div className="text-[11px] font-mono text-slate-500 bg-white/80 py-1.5 px-3 rounded-xl border border-cyan-200">
-                                                            Workflow 2: spectra-video-render · #{activeVideoJob?.id?.slice(0, 8)}
-                                                        </div>
                                                         <Button
                                                             type="button"
                                                             size="sm"
@@ -3099,7 +3037,7 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
                                                             className="bg-cyan-700 hover:bg-cyan-800 text-white font-bold text-xs h-8 px-3.5 rounded-xl shadow-xs gap-1.5"
                                                         >
                                                             <RefreshCw className={`h-3.5 w-3.5 ${isRefreshingVideoStatus ? 'animate-spin' : ''}`} />
-                                                            <span>{isRefreshingVideoStatus ? 'Checking Railway Engine...' : 'Check Render Status'}</span>
+                                                            <span>{isRefreshingVideoStatus ? 'Checking...' : 'Check Render Status'}</span>
                                                         </Button>
                                                         <Button
                                                             type="button"
@@ -3110,7 +3048,7 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
                                                             className="bg-white hover:bg-cyan-50 text-cyan-800 border-cyan-300 font-semibold text-xs h-8 px-3 rounded-xl gap-1.5"
                                                         >
                                                             <Zap className="h-3.5 w-3.5" />
-                                                            <span>Re-trigger Workflow 2</span>
+                                                            <span>Retry Render</span>
                                                         </Button>
                                                         <Button
                                                             type="button"
@@ -3124,7 +3062,7 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
                                                     </div>
                                                     {(!activeVideoJob?.render_progress?.stage || activeVideoJob?.render_progress?.stage === 'queued') && (activeVideoJob?.render_progress?.percent || 0) === 0 && (
                                                         <p className="text-[11px] text-amber-800 bg-amber-50/90 border border-amber-200 rounded-xl py-1.5 px-3 max-w-md mx-auto">
-                                                            Stuck at Queued 0%? Check <button type="button" onClick={() => setIsWebhookModalOpen(true)} className="underline font-bold">Configure Webhook</button> and click <strong>Re-trigger Workflow 2</strong>.
+                                                            Stuck at Queued 0%? Click <strong>Retry Render</strong>.
                                                         </p>
                                                     )}
                                                 </div>
@@ -3139,13 +3077,11 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
                                                                 Video Render Failed (#{activeVideoJob.id?.slice(0, 8)})
                                                             </h4>
                                                             <p className="text-xs font-mono text-rose-800 break-words bg-white/80 p-2 rounded-xl border border-rose-200">
-                                                                {activeVideoJob.error_detail || 'Railway render engine returned an error.'}
+                                                                {plainNotice(activeVideoJob.error_detail, false)}
                                                             </p>
                                                             {(activeVideoJob.error_detail || '').toLowerCase().includes('read timed out') && (
                                                                 <p className="text-[11px] text-rose-700 leading-relaxed">
-                                                                    Google Vertex AI (<code className="font-mono">us-central1-aiplatform.googleapis.com</code>) took longer than Railway&apos;s 60s HTTP timeout
-                                                                    {activeVideoJob.engine === 'veo-3.1-standard' ? ' while rendering veo-3.1-standard.' : '.'}{' '}
-                                                                    You can retry directly{activeVideoJob.engine !== 'veo-3.1-fast' ? ' or switch to veo-3.1-fast for faster Vertex AI turnaround' : ''}.
+                                                                    The render took too long. You can retry, or switch to the faster engine.
                                                                 </p>
                                                             )}
                                                         </div>
@@ -3392,8 +3328,8 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
                                                 </h4>
                                                 <p className="text-xs text-violet-700 mt-1 max-w-sm mx-auto">
                                                     {jobStatus === 'pending'
-                                                        ? 'Job queued in Supabase. Waiting for n8n worker...'
-                                                        : 'GPT-4.1-mini enhanced your prompt. Image model is rendering and uploading to Supabase Storage.'}
+                                                        ? 'Your request is queued...'
+                                                        : 'Your image is being created.'}
                                                 </p>
                                             </div>
                                             <div className="text-[11px] font-mono text-slate-500 bg-white/70 py-1.5 px-3 rounded-xl inline-block border border-violet-200">
@@ -3407,7 +3343,7 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
                                                 <span>Image Generation Failed</span>
                                             </div>
                                             <p className="text-xs text-rose-700 leading-relaxed font-mono">
-                                                {activeJob?.error_detail || activeJob?.error_message || "The generation pipeline encountered an error. Check n8n execution log."}
+                                                {plainNotice(activeJob?.error_detail || activeJob?.error_message, false)}
                                             </p>
                                             <Button
                                                 size="sm"
@@ -3727,7 +3663,7 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
                                                     No Visual Assets Generated Yet
                                                 </h4>
                                                 <p className="text-xs text-slate-500 max-w-xs mx-auto">
-                                                    Choose your model and parameters, then click <strong>Generate Visuals</strong> to trigger the n8n pipeline.
+                                                    Choose your model and parameters, then click <strong>Generate Visuals</strong> to create your images.
                                                 </p>
                                             </div>
                                             <Button
@@ -3895,7 +3831,7 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
                                                 <History className="h-4 w-4 text-violet-600" />
                                                 <span>Past Generations</span>
                                                 <span className="text-[10px] text-slate-400 font-normal">
-                                                    ({recentJobs.length + recentVideoJobs.length} jobs in Supabase)
+                                                    ({recentJobs.length + recentVideoJobs.length} jobs)
                                                 </span>
                                             </h4>
                                         </div>
@@ -4051,7 +3987,7 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
                                                                     }}
                                                                     disabled={isRefreshingVideoStatus}
                                                                     className="h-6 text-[10px] px-2 rounded-lg border-slate-200 text-slate-600 hover:text-purple-700 hover:border-purple-300 gap-1"
-                                                                    title="Query Railway video engine for live status"
+                                                                    title="Check the live status"
                                                                 >
                                                                     <RefreshCw className={`h-2.5 w-2.5 ${isRefreshingVideoStatus && activeVideoJob?.id === vJob.id ? 'animate-spin text-purple-600' : ''}`} />
                                                                     <span>Sync</span>
@@ -4199,66 +4135,6 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
                                 </div>
                             )}
 
-                            {/* TAB 3: WEBHOOK & JOB STATE */}
-                            {activeOutputTab === 'webhook' && (
-                                <div className="space-y-3">
-                                    <div className="flex items-center justify-between text-xs">
-                                        <span className="font-bold text-slate-700">Supabase Job Record:</span>
-                                        <span className={`px-2 py-0.5 rounded-full font-bold text-[10px] ${
-                                            activeJob?.status === 'done' 
-                                                ? 'bg-emerald-100 text-emerald-800' 
-                                                : activeJob?.status === 'generating'
-                                                ? 'bg-violet-100 text-violet-800 animate-pulse'
-                                                : 'bg-amber-100 text-amber-800'
-                                        }`}>
-                                            {activeJob?.status?.toUpperCase() || 'NO ACTIVE JOB'}
-                                        </span>
-                                    </div>
-
-                                    <div className="p-3 rounded-xl bg-slate-950 text-emerald-400 font-mono text-xs max-h-60 overflow-y-auto">
-                                        <pre className="whitespace-pre-wrap break-all">
-                                            {JSON.stringify(activeJob ? {
-                                                ...activeJob,
-                                                exact_cost_breakdown: {
-                                                    model: activeJobCost.modelName,
-                                                    provider: activeJobCost.provider,
-                                                    images_generated: activeJobCost.count,
-                                                    cost_per_image_usd: `$${activeJobCost.perImageUsd.toFixed(3)}`,
-                                                    cost_per_image_aed: `AED ${activeJobCost.perImageAed.toFixed(2)}`,
-                                                    total_job_cost_usd: `$${activeJobCost.totalUsd.toFixed(3)}`,
-                                                    total_job_cost_aed: `AED ${activeJobCost.totalAed.toFixed(2)}`,
-                                                    pricing_basis: "Official provider rate card pegged to UAE Dirhams (AED)"
-                                                }
-                                            } : {
-                                                notice: "No active job in state. Generate a creative to create a row in spectra_studio_jobs."
-                                            }, null, 2)}
-                                        </pre>
-                                    </div>
-
-                                    <div className="flex items-center justify-between pt-1">
-                                        <Button
-                                            size="sm"
-                                            variant="outline"
-                                            onClick={() => copyText(JSON.stringify(activeJob || {}, null, 2), 'job-copy')}
-                                            className="text-xs rounded-xl"
-                                        >
-                                            {copiedKey === 'job-copy' ? <Check className="h-3 w-3 mr-1 text-emerald-600" /> : <Copy className="h-3 w-3 mr-1" />}
-                                            <span>Copy Job JSON</span>
-                                        </Button>
-
-                                        <Button
-                                            size="sm"
-                                            onClick={handleGenerateAndDispatch}
-                                            disabled={isGenerating}
-                                            className="text-xs bg-violet-600 hover:bg-violet-700 text-white rounded-xl"
-                                        >
-                                            <RefreshCw className={`h-3 w-3 mr-1 ${isGenerating ? 'animate-spin' : ''}`} />
-                                            <span>Re-run Job</span>
-                                        </Button>
-                                    </div>
-                                </div>
-                            )}
-
                             {/* Bottom Universal Action Deck */}
                             <div className="pt-3 border-t border-slate-100 space-y-2.5">
 
@@ -4287,23 +4163,6 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
                         </CardContent>
                     </Card>
 
-                    {/* Quick Campaign Summary Pill Card */}
-                    <div className="p-4 rounded-2xl bg-gradient-to-br from-slate-50 to-indigo-50/40 border border-slate-200/80 text-xs space-y-2">
-                        <div className="font-bold text-slate-900 flex items-center justify-between">
-                            <span className="flex items-center gap-1.5">
-                                <ShieldCheck className="h-4 w-4 text-violet-600" />
-                                Supabase & n8n Pipeline Active
-                            </span>
-                            <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
-                                Async Worker
-                            </span>
-                        </div>
-                        <ul className="text-slate-600 space-y-1 text-[11px] pl-1">
-                            <li>• Jobs stored in <code className="text-[10px] bg-slate-200/70 px-1 py-0.5 rounded">public.spectra_studio_jobs</code></li>
-                            <li>• Prompt enhanced by GPT-4.1-mini before image rendering</li>
-                            <li>• Images uploaded to <code className="text-[10px] bg-slate-200/70 px-1 py-0.5 rounded">content-media</code> Supabase Storage</li>
-                        </ul>
-                    </div>
 
                 </div>
 
@@ -4414,7 +4273,7 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
                             Recent Studio Generation Jobs
                         </DialogTitle>
                         <DialogDescription className="text-xs text-slate-500">
-                            Previous generations saved in your Supabase <code className="font-mono text-[11px]">spectra_studio_jobs</code> table.
+                            Your previous generations.
                         </DialogDescription>
                     </DialogHeader>
 
@@ -4508,148 +4367,6 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
                             size="sm"
                             onClick={() => setIsHistoryModalOpen(false)}
                             className="bg-slate-900 text-white rounded-xl text-xs"
-                        >
-                            Close
-                        </Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
-
-            {/* WEBHOOK URL CONFIGURATION MODAL (IMAGES & 2 VIDEO WORKFLOWS) */}
-            <Dialog open={isWebhookModalOpen} onOpenChange={setIsWebhookModalOpen}>
-                <DialogContent className="sm:max-w-lg rounded-3xl bg-white p-6 max-h-[90vh] overflow-y-auto">
-                    <DialogHeader>
-                        <DialogTitle className="text-lg font-bold text-slate-900 flex items-center gap-2">
-                            <Settings className="h-5 w-5 text-violet-600" />
-                            n8n Webhook Pipeline Configuration
-                        </DialogTitle>
-                        <DialogDescription className="text-xs text-slate-500">
-                            Configure endpoints for Image generation and the 2 Veo Video workflows (<code className="font-mono text-[11px]">spectra-video-brief</code> & <code className="font-mono text-[11px]">spectra-video-render</code>).
-                        </DialogDescription>
-                    </DialogHeader>
-
-                    <div className="space-y-4 py-3">
-                        {/* 1. Image Generation Webhook */}
-                        <div className="space-y-1.5 p-3 rounded-2xl bg-slate-50 border border-slate-200">
-                            <Label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                                <ImageIcon className="h-3.5 w-3.5 text-violet-600" />
-                                <span>Image Generation Webhook (sp-studio-generate)</span>
-                            </Label>
-                            <Input
-                                value={tempWebhookUrl}
-                                onChange={(e) => {
-                                    const val = e.target.value;
-                                    setTempWebhookUrl(val);
-                                    const derivedBrief = deriveVideoWebhookUrl(val, 'spectra-video-brief');
-                                    const derivedRender = deriveVideoWebhookUrl(val, 'spectra-video-render');
-                                    if (derivedBrief && !tempVideoBriefWebhookUrl) {
-                                        setTempVideoBriefWebhookUrl(derivedBrief);
-                                    }
-                                    if (derivedRender && !tempVideoRenderWebhookUrl) {
-                                        setTempVideoRenderWebhookUrl(derivedRender);
-                                    }
-                                }}
-                                placeholder="https://your-n8n.cloud/webhook/spectra-studio-generate"
-                                className="text-xs h-9 rounded-xl font-mono bg-white"
-                            />
-                            <span className="text-[10px] text-slate-500 block">
-                                Triggers single image and multi-slide carousel generation on <code className="font-mono">spectra_studio_jobs</code>.
-                            </span>
-                        </div>
-
-                        {/* 2. Video Workflow 1: Brief Webhook */}
-                        <div className="space-y-1.5 p-3 rounded-2xl bg-purple-50/60 border border-purple-200">
-                            <Label className="text-xs font-bold text-purple-950 flex items-center gap-1.5">
-                                <Zap className="h-3.5 w-3.5 text-purple-600" />
-                                <span>Video Workflow 1: Brief & Voiceover (sp-video-brief)</span>
-                            </Label>
-                            <Input
-                                value={tempVideoBriefWebhookUrl}
-                                onChange={(e) => setTempVideoBriefWebhookUrl(e.target.value)}
-                                placeholder="https://your-n8n.cloud/webhook/spectra-video-brief"
-                                className="text-xs h-9 rounded-xl font-mono bg-white"
-                            />
-                            <span className="text-[10px] text-purple-800 block">
-                                Calls GPT-4o for shot-by-shot brief, generates OpenAI TTS-1 audio, uploads to Supabase, and saves <code className="font-mono">draft_ready</code> row in <code className="font-mono">video_jobs</code>.
-                            </span>
-                        </div>
-
-                        {/* 3. Video Workflow 2: Render Webhook */}
-                        <div className="space-y-1.5 p-3 rounded-2xl bg-cyan-50/60 border border-cyan-200">
-                            <Label className="text-xs font-bold text-cyan-950 flex items-center gap-1.5">
-                                <Film className="h-3.5 w-3.5 text-cyan-600" />
-                                <span>Video Workflow 2: Veo Render Engine (sp-video-render)</span>
-                            </Label>
-                            <Input
-                                value={tempVideoRenderWebhookUrl}
-                                onChange={(e) => setTempVideoRenderWebhookUrl(e.target.value)}
-                                placeholder="https://your-n8n.cloud/webhook/spectra-video-render"
-                                className="text-xs h-9 rounded-xl font-mono bg-white"
-                            />
-                            <span className="text-[10px] text-cyan-800 block">
-                                Receives <code className="font-mono">jobId</code>, queries Supabase, dispatches to Railway Veo engine, and stitches final MP4 reel with audio.
-                            </span>
-                        </div>
-
-                        {/* Pipeline architecture recap */}
-                        <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs space-y-1 text-slate-600">
-                            <div className="font-semibold text-slate-900">2-Stage Video Pipeline:</div>
-                            <div>1. <strong>Stage 1 (Brief)</strong>: Prompt & specs → n8n creates shot cards & OpenAI voiceover MP3</div>
-                            <div>2. <strong>Stage 2 (Render)</strong>: Review shots → n8n calls Railway engine to render Veo clips</div>
-                        </div>
-                    </div>
-
-                    <DialogFooter className="gap-2 sm:gap-0 pt-2 border-t border-slate-100">
-                        <Button
-                            variant="ghost"
-                            onClick={() => setIsWebhookModalOpen(false)}
-                            className="rounded-xl text-slate-600 text-xs"
-                        >
-                            Cancel
-                        </Button>
-                        <Button
-                            onClick={saveWebhookSettings}
-                            className="bg-violet-600 hover:bg-violet-700 text-white font-semibold rounded-xl text-xs"
-                        >
-                            Save Webhook Pipeline URLs
-                        </Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
-
-            {/* JSON PAYLOAD INSPECTOR MODAL */}
-            <Dialog open={showPayloadModal} onOpenChange={setShowPayloadModal}>
-                <DialogContent className="sm:max-w-xl rounded-3xl bg-white p-6 max-h-[85vh] overflow-hidden flex flex-col">
-                    <DialogHeader>
-                        <DialogTitle className="text-lg font-bold text-slate-900 flex items-center gap-2">
-                            <Code className="h-5 w-5 text-violet-600" />
-                            Studio Job JSON Inspector
-                        </DialogTitle>
-                        <DialogDescription className="text-xs text-slate-500">
-                            The exact job record stored in Supabase and passed to n8n.
-                        </DialogDescription>
-                    </DialogHeader>
-
-                    <div className="flex-1 overflow-y-auto my-3 p-4 rounded-2xl bg-slate-950 text-emerald-400 font-mono text-xs leading-relaxed">
-                        <pre className="whitespace-pre-wrap break-all">
-                            {JSON.stringify(activeJob || webhookResult || {}, null, 2)}
-                        </pre>
-                    </div>
-
-                    <DialogFooter className="flex items-center justify-between sm:justify-between w-full border-t border-slate-100 pt-3">
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => copyText(JSON.stringify(activeJob || {}, null, 2), 'payload-json')}
-                            className="text-xs rounded-xl"
-                        >
-                            {copiedKey === 'payload-json' ? <Check className="h-3.5 w-3.5 mr-1 text-emerald-600" /> : <Copy className="h-3.5 w-3.5 mr-1" />}
-                            <span>{copiedKey === 'payload-json' ? 'Copied JSON' : 'Copy JSON'}</span>
-                        </Button>
-                        <Button
-                            size="sm"
-                            onClick={() => setShowPayloadModal(false)}
-                            className="bg-violet-600 text-white rounded-xl text-xs font-semibold"
                         >
                             Close
                         </Button>
