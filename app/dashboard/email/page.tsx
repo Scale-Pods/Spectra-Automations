@@ -1,5 +1,6 @@
 "use client";
 
+import { plainReplyText } from "@/lib/reply-utils";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -119,7 +120,7 @@ export default function EmailDashboardPage() {
                         lead_name: m.sender_address || m.recipient_address || "Email Lead",
                         sender_email: m.sender_address || m.recipient_address || "Lead",
                         subject: m.subject || "Inbound Email Response",
-                        preview: (m.body_text || m.subject || "Email response received.").substring(0, 150),
+                        preview: plainReplyText(m.body_text || m.subject || "Email response received.").substring(0, 150),
                         date: m.sent_or_received_at ? format(new Date(m.sent_or_received_at), "yyyy-MM-dd HH:mm") : "Recent",
                         leadId: m.customer_id || m.recipient_address
                     });
@@ -129,7 +130,11 @@ export default function EmailDashboardPage() {
 
         // 2. Fallback / supplement from allLeads
         if (replies.length === 0) {
+            const seen = new Set<string>(); // one customer appears in several lists, under different list ids
             allLeads.forEach((lead: any) => {
+                const key = String(lead.lead_id || lead.id || lead.email || "").replace(/^(intro|followup|nurture|master)-/, "");
+                if (key && seen.has(key)) return;
+                seen.add(key);
                 const hasReply = lead.email_reply &&
                     String(JSON.stringify(lead.email_reply)) !== '[]' &&
                     String(JSON.stringify(lead.email_reply)) !== 'null' &&
@@ -139,14 +144,7 @@ export default function EmailDashboardPage() {
                     const senderEmail = lead.email || lead.lead_email || lead.Email || 'Prospect';
                     const leadName = lead.full_name || lead.customer_name || lead.name || 'Lead';
                     let preview = "Inbound email response received.";
-                    if (Array.isArray(lead.email_reply) && lead.email_reply.length > 0) {
-                        const lastItem = lead.email_reply[lead.email_reply.length - 1];
-                        preview = lastItem.body_text || lastItem.content || lastItem.subject || JSON.stringify(lastItem);
-                    } else if (typeof lead.email_reply === 'object') {
-                        preview = lead.email_reply.body_text || lead.email_reply.content || JSON.stringify(lead.email_reply);
-                    } else {
-                        preview = String(lead.email_reply);
-                    }
+                    preview = plainReplyText(lead.email_reply) || preview;
                     const dateRaw = lead.updated_at || lead.created_at || lead.eworks_created_on;
                     const dateStr = dateRaw ? format(new Date(dateRaw), "yyyy-MM-dd HH:mm") : "Recent";
 

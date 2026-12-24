@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin, supabase } from '@/lib/supabase';
+import { rootIdOf, versionOf, slidesForRevision } from '@/lib/studio-versions';
 
 // Helper to get client (prefers supabaseAdmin for service role / bypass RLS, fallback to supabase)
 const getDb = () => supabaseAdmin || supabase;
@@ -26,7 +27,7 @@ export async function POST(req: Request) {
         const db = getDb();
 
         // -------------------------------------------------------------
-        // ACTION: IN-PLACE REGENERATION WITH USER EDITS (SAME JOB ID)
+        // ACTION: REGENERATE WITH USER EDITS, AS A NEW VERSION
         // -------------------------------------------------------------
         if (body.action === 'edit_regenerate' || (body.jobId && (body.action === 'regenerate' || body.edit_instructions))) {
             const targetJobId = body.jobId;
@@ -47,28 +48,43 @@ export async function POST(req: Request) {
                 ? `${basePrompt}\n\n[USER REVISION & EDITS]: ${editInstructions}`
                 : basePrompt;
 
-            const updatePayload: any = {
-                image_prompt: revisedPrompt,
-                status: 'pending',
-                updated_at: new Date().toISOString()
+            // The new version is its own job, so earlier images are kept.
+            const rootId = rootIdOf(existingJob);
+            const { data: recent } = await db
+                .from('spectra_studio_jobs')
+                .select('id, slides_json')
+                .order('created_at', { ascending: false })
+                .limit(200);
+            const family = [existingJob, ...(recent || []).filter((j: any) => rootIdOf(j) === rootId)];
+            const lineage = {
+                root_job_id: rootId,
+                parent_job_id: existingJob.id,
+                version: Math.max(...family.map(versionOf)) + 1,
+                revision_notes: editInstructions
             };
 
-            if (body.model) updatePayload.model = body.model;
-            if (body.aspect_ratio) updatePayload.aspect_ratio = body.aspect_ratio;
-            if (body.variants) updatePayload.variants = body.variants;
-
-            const { data: updatedJob, error: updateErr } = await db
+            const { data: newJob, error: createErr } = await db
                 .from('spectra_studio_jobs')
-                .update(updatePayload)
-                .eq('id', targetJobId)
+                .insert({
+                    post_type: existingJob.post_type,
+                    topic: existingJob.topic,
+                    image_prompt: revisedPrompt,
+                    model: body.model || existingJob.model,
+                    aspect_ratio: body.aspect_ratio || existingJob.aspect_ratio,
+                    variants: body.variants || existingJob.variants,
+                    reference_image_url: existingJob.reference_image_url,
+                    status: 'pending',
+                    image_urls: [],
+                    slides_json: slidesForRevision(existingJob, lineage)
+                })
                 .select()
                 .single();
 
-            if (updateErr) {
-                return NextResponse.json({ success: false, error: updateErr.message }, { status: 500 });
+            if (createErr) {
+                return NextResponse.json({ success: false, error: createErr.message }, { status: 500 });
             }
 
-            // Re-dispatch to n8n webhook using the SAME jobId (no new job is created)
+            // Dispatch the new version to the n8n webhook
             const targetWebhookUrl =
                 webhookUrl?.trim() ||
                 process.env.N8N_STUDIO_GENERATE_WEBHOOK_URL ||
@@ -87,10 +103,10 @@ export async function POST(req: Request) {
                             'User-Agent': 'Spectra-AI-Studio/2.0'
                         },
                         body: JSON.stringify({
-                            jobId: targetJobId,
+                            jobId: newJob.id,
                             edit_instructions: editInstructions,
                             body: {
-                                jobId: targetJobId,
+                                jobId: newJob.id,
                                 edit_instructions: editInstructions
                             }
                         })
@@ -125,8 +141,8 @@ export async function POST(req: Request) {
 
             return NextResponse.json({
                 success: true,
-                jobId: targetJobId,
-                job: updatedJob,
+                jobId: newJob.id,
+                job: newJob,
                 webhookDispatched,
                 webhookResult,
                 isRegeneration: true

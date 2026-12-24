@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { MarketingNavTabs } from "@/components/marketing/nav-tabs";
+import { imageVersions, lineageOf, versionOf } from "@/lib/studio-versions";
 import { 
     DUBAI_MAINTENANCE_SERVICES, 
     DUBAI_LOCATIONS, 
@@ -52,7 +52,6 @@ import {
     Camera,
     Sun,
     Palette,
-    Megaphone,
     Flame,
     Tag,
     ChevronDown,
@@ -180,6 +179,8 @@ export default function AIContentStudioPage() {
     const [isEditingImage, setIsEditingImage] = useState(false);
     const [isCompareModalOpen, setIsCompareModalOpen] = useState(false);
     const [compareTargetVersionId, setCompareTargetVersionId] = useState<string | null>(null);
+    const [isImageCompareOpen, setIsImageCompareOpen] = useState(false);
+    const [compareImageVersionId, setCompareImageVersionId] = useState<string | null>(null);
 
     // Sequential Generation Steps (1: Asset Format -> 2: Model & Direction -> 3: Brief & Generate)
     const [activeStep, setActiveStep] = useState<1 | 2 | 3>(1);
@@ -330,6 +331,26 @@ export default function AIContentStudioPage() {
         return originalVideoJob;
     }, [currentVideoLineage, activeVideoJob, originalVideoJob, compareTargetVersionId]);
 
+    // Image versions of the creative on screen
+    const currentImageVersions = useMemo(() => imageVersions(activeJob, recentJobs), [activeJob, recentJobs]);
+    const compareImageJob = useMemo(() => {
+        if (currentImageVersions.length <= 1) return null;
+        const chosen = currentImageVersions.find(j => j.id === compareImageVersionId && j.id !== activeJob?.id);
+        if (chosen) return chosen;
+        // Compare with the original, or with the latest when the original is on screen
+        const original = currentImageVersions[0];
+        return original.id === activeJob?.id ? currentImageVersions[currentImageVersions.length - 1] : original;
+    }, [currentImageVersions, compareImageVersionId, activeJob]);
+
+    const showImageVersion = (job: any) => {
+        setActiveJob(job);
+        setJobStatus(job.status);
+        if (job.status === 'pending' || job.status === 'generating') {
+            setIsGenerating(true);
+            startPollingJob(job.id);
+        }
+    };
+
     // Ensure variant count stays within selected model capability
     useEffect(() => {
         if (activeModelObj.maxVariants === 1 && variantCount > 1) {
@@ -381,7 +402,7 @@ export default function AIContentStudioPage() {
     // Fetch recent studio image jobs from API
     const fetchRecentJobs = async () => {
         try {
-            const res = await fetch('/api/ai/studio-jobs?limit=20');
+            const res = await fetch('/api/ai/studio-jobs?limit=100');
             const data = await res.json();
             if (data.success && Array.isArray(data.jobs)) {
                 setRecentJobs(data.jobs);
@@ -958,28 +979,6 @@ export default function AIContentStudioPage() {
         setCarouselSlides(carouselSlides.map((s, i) => i === idx ? { ...s, [field]: val } : s));
     };
 
-    // Export to Ads Manager
-    const handleExportToAdsManager = (imageUrl?: string) => {
-        const primaryImage = imageUrl || (activeJob?.image_urls && activeJob.image_urls[0]) || null;
-        const adDraft = {
-            headline: generatedOutput.headline,
-            primaryText: generatedOutput.caption,
-            cta: isImageFormat ? "Get Offer" : "Learn More",
-            objective: "Conversions",
-            targetAudience: `Homeowners & Villa Residents in ${selectedLocation}`,
-            productName: DUBAI_MAINTENANCE_SERVICES.find(s => s.id === selectedServiceId)?.name || "Spectra AC Servicing",
-            platform: platforms.includes('facebook') || platforms.includes('instagram') ? 'meta' : 'google',
-            imageUrl: primaryImage
-        };
-
-        try {
-            localStorage.setItem("SPECTRA_PENDING_AD_DRAFT", JSON.stringify(adDraft));
-            router.push("/dashboard/ads-manager?action=new-campaign");
-        } catch (e) {
-            console.error(e);
-        }
-    };
-
     // Download copy deck
     const handleDownloadDeck = () => {
         const textContent = `=====================================================
@@ -1136,7 +1135,7 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
     };
 
     // -------------------------------------------------------------
-    // IMAGE EDIT & REGENERATE: SAME JOB ID WITHOUT CREATING NEW JOB
+    // IMAGE EDIT & REGENERATE: CREATES A NEW VERSION, KEEPS THE EARLIER ONES
     // -------------------------------------------------------------
     const handleRegenerateImageWithEdits = async () => {
         const targetJobId = activeJob?.id;
@@ -1167,13 +1166,14 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
             const data = await res.json();
             if (data.success && data.job) {
                 setActiveJob(data.job);
+                setRecentJobs(prev => [data.job, ...prev]);
                 setJobStatus('pending');
                 setWebhookResult({
                     success: true,
-                    message: `Revisions submitted for Job #${targetJobId.slice(0, 8)}! Re-generating asset with your edits...`
+                    message: `Version ${versionOf(data.job)} is being generated from your edits. Earlier versions are kept.`
                 });
                 setImageEditInstructions('');
-                startPollingJob(targetJobId);
+                startPollingJob(data.job.id);
             } else {
                 setJobStatus('failed');
                 setIsGenerating(false);
@@ -1207,7 +1207,6 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
     return (
         <div className="space-y-6 pb-16 max-w-7xl mx-auto font-sans">
             {/* Top Navigation Switcher */}
-            <MarketingNavTabs />
 
             {/* Studio Header Bar */}
             <div className="bg-white border border-slate-200/90 shadow-sm rounded-2xl p-6 relative overflow-hidden">
@@ -3331,6 +3330,56 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
                                         </div>
                                     ) : (
                                         <div className="space-y-4">
+                                    {/* Image Version Switcher Bar */}
+                                    {currentImageVersions.length > 1 && (
+                                        <div className="p-3.5 rounded-2xl bg-gradient-to-r from-violet-50/80 via-white to-slate-50 border border-violet-200/90 space-y-2">
+                                            <div className="flex flex-wrap items-center justify-between gap-3">
+                                                <div className="flex items-center gap-1.5 flex-wrap">
+                                                    <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5 mr-1">
+                                                        <Layers className="h-4 w-4 text-violet-600" />
+                                                        <span>Image Versions ({currentImageVersions.length}):</span>
+                                                    </span>
+                                                    {currentImageVersions.map((job) => {
+                                                        const isSelected = job.id === activeJob?.id;
+                                                        const verNum = versionOf(job);
+                                                        return (
+                                                            <button
+                                                                key={job.id}
+                                                                type="button"
+                                                                disabled={isGenerating}
+                                                                onClick={() => showImageVersion(job)}
+                                                                className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 disabled:opacity-60 ${
+                                                                    isSelected
+                                                                        ? 'bg-violet-600 text-white ring-2 ring-violet-400 ring-offset-1'
+                                                                        : 'bg-white text-slate-700 border border-slate-200 hover:border-violet-300 hover:text-violet-700'
+                                                                }`}
+                                                            >
+                                                                <span>v{verNum}</span>
+                                                                <span className={`text-[10px] font-medium ${isSelected ? 'text-violet-100' : 'text-slate-500'}`}>
+                                                                    {job.status === 'failed' ? 'Failed' : verNum === 1 ? 'Original' : 'Edited'}
+                                                                </span>
+                                                            </button>
+                                                        );
+                                                    })}
+                                                </div>
+                                                <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    onClick={() => setIsImageCompareOpen(true)}
+                                                    className="bg-white hover:bg-violet-50 text-violet-700 font-bold text-xs h-8 px-3 rounded-xl gap-1.5 border border-violet-300"
+                                                >
+                                                    <GitCompare className="h-3.5 w-3.5 text-violet-600" />
+                                                    <span>Compare Side-by-Side</span>
+                                                </Button>
+                                            </div>
+                                            {lineageOf(activeJob)?.revision_notes && (
+                                                <p className="text-[11px] text-indigo-800 italic">
+                                                    Version {versionOf(activeJob)} changes: &quot;{lineageOf(activeJob)?.revision_notes}&quot;
+                                                </p>
+                                            )}
+                                        </div>
+                                    )}
+
                                     {/* Real-time Status Card */}
                                     {isGenerating ? (
                                         <div className="p-6 rounded-2xl bg-gradient-to-br from-violet-50 to-indigo-50 border border-violet-200 text-center space-y-3">
@@ -3478,14 +3527,6 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
                                                             </span>
                                                         </div>
 
-                                                        <Button
-                                                            size="sm"
-                                                            onClick={() => handleExportToAdsManager(activeJob.image_urls[0])}
-                                                            className="h-8 text-xs px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold flex items-center gap-1.5 shadow-2xs"
-                                                        >
-                                                            <Megaphone className="h-3.5 w-3.5 text-cyan-400" />
-                                                            <span>Use in Ad Campaign</span>
-                                                        </Button>
                                                     </div>
                                                 </div>
                                             ) : (
@@ -3547,14 +3588,6 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
                                                                             {activeJobCost.formattedPerImage}
                                                                         </span>
                                                                     </div>
-                                                                    <Button
-                                                                        size="sm"
-                                                                        onClick={() => handleExportToAdsManager(imgUrl)}
-                                                                        className="w-full h-7 text-[11px] rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold flex items-center justify-center gap-1"
-                                                                    >
-                                                                        <Megaphone className="h-3 w-3 text-cyan-400" />
-                                                                        <span>Use in Ad</span>
-                                                                    </Button>
                                                                 </div>
                                                             </div>
                                                         );
@@ -3617,12 +3650,12 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
                                                                     </span>
                                                                 </h5>
                                                                 <p className="text-[11px] text-slate-500">
-                                                                    Describe what to change in words — will regenerate this exact job without creating a new one.
+                                                                    Describe what to change in words. A new version is generated and the current one is kept.
                                                                 </p>
                                                             </div>
                                                         </div>
                                                         <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100/80 px-2 py-0.5 rounded-full border border-emerald-200 hidden sm:inline-block">
-                                                            In-Place Re-Render
+                                                            New Version
                                                         </span>
                                                     </div>
 
@@ -4133,18 +4166,6 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
                                                             </span>
 
                                                             <div className="flex items-center gap-1.5">
-                                                                {firstImg && (
-                                                                    <Button
-                                                                        type="button"
-                                                                        size="sm"
-                                                                        variant="outline"
-                                                                        onClick={() => handleExportToAdsManager(firstImg)}
-                                                                        className="h-6 text-[10px] px-2 rounded-lg border-slate-200 font-semibold"
-                                                                    >
-                                                                        <Megaphone className="h-2.5 w-2.5 mr-1 text-violet-600" />
-                                                                        Use in Ad
-                                                                    </Button>
-                                                                )}
                                                                 <Button
                                                                     type="button"
                                                                     size="sm"
@@ -4240,14 +4261,6 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
 
                             {/* Bottom Universal Action Deck */}
                             <div className="pt-3 border-t border-slate-100 space-y-2.5">
-                                <Button
-                                    onClick={() => handleExportToAdsManager()}
-                                    className="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-2xl h-11 text-xs gap-2 shadow-sm"
-                                >
-                                    <Megaphone className="h-4 w-4 text-cyan-400" />
-                                    <span>Deploy Directly to Ads Manager</span>
-                                    <ArrowRight className="h-3.5 w-3.5 ml-auto text-slate-400" />
-                                </Button>
 
                                 <div className="grid grid-cols-2 gap-2">
                                     <Button
@@ -4297,6 +4310,55 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
             </div>
 
             {/* LIGHTBOX IMAGE PREVIEW MODAL */}
+            {/* SIDE-BY-SIDE IMAGE VERSION COMPARISON */}
+            {isImageCompareOpen && compareImageJob && activeJob && (
+                <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setIsImageCompareOpen(false)}>
+                    <div className="bg-white rounded-3xl w-full max-w-4xl max-h-[90vh] overflow-y-auto p-5 space-y-4" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                                <GitCompare className="h-5 w-5 text-violet-600" /> Image Version Comparison
+                            </h3>
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="text-[11px] text-slate-500">Compare with:</span>
+                                {currentImageVersions.filter(j => j.id !== activeJob.id).map(j => (
+                                    <button
+                                        key={j.id}
+                                        type="button"
+                                        onClick={() => setCompareImageVersionId(j.id)}
+                                        className={`px-2.5 py-1 rounded-lg text-xs font-bold ${j.id === compareImageJob.id ? 'bg-violet-600 text-white' : 'bg-slate-100 text-slate-700'}`}
+                                    >
+                                        v{versionOf(j)}
+                                    </button>
+                                ))}
+                                <Button type="button" size="sm" variant="outline" onClick={() => setIsImageCompareOpen(false)} className="h-7 text-xs rounded-lg">
+                                    Close
+                                </Button>
+                            </div>
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            {[compareImageJob, activeJob].sort((a, b) => versionOf(a) - versionOf(b)).map(job => {
+                                const urls: string[] = job.post_type === 'carousel' && Array.isArray(job.slides_json) && job.slides_json.some((s: any) => s.image_url)
+                                    ? job.slides_json.map((s: any) => s.image_url).filter(Boolean)
+                                    : job.image_urls || [];
+                                return (
+                                    <div key={job.id} className="space-y-2">
+                                        <p className="text-xs font-bold text-slate-800">
+                                            v{versionOf(job)} {versionOf(job) === 1 ? '(Original)' : ''}
+                                        </p>
+                                        {urls.length > 0 ? urls.map((u) => (
+                                            <img key={u} src={getDisplayImageUrl(u)} alt={`Version ${versionOf(job)}`} className="w-full rounded-2xl border border-slate-200 bg-slate-950" />
+                                        )) : (
+                                            <p className="text-xs text-slate-500 py-10 text-center bg-slate-50 rounded-2xl">No image for this version.</p>
+                                        )}
+                                        {lineageOf(job)?.revision_notes && <p className="text-[11px] text-indigo-800 italic">&quot;{lineageOf(job)?.revision_notes}&quot;</p>}
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </div>
+                </div>
+            )}
+
             {lightboxImageUrl && (
                 <div 
                     className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"

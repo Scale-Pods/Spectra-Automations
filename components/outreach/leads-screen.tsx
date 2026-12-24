@@ -174,15 +174,16 @@ export function LeadsScreen() {
                     : campaigns.map((c) => (
                           <button
                               key={c.instantly_campaign_id}
+                              title={`Instantly campaign ${T(c.instantly_campaign_id)}`}
                               type="button"
                               onClick={() => { setSelected(c.instantly_campaign_id); setStatusFilter(null); setHeldFilter(null); }}
                               className={`rounded-xl border px-3 py-2 text-left text-xs ${
                                   selected === c.instantly_campaign_id ? "border-slate-900 bg-slate-900 text-white" : "border-slate-300 bg-white text-slate-800 hover:bg-slate-100"
                               }`}
                           >
-                              <div className="font-mono font-bold">{T(c.instantly_campaign_id).slice(0, 8)}…</div>
+                              <div className="font-bold">{(c.sequences || []).map(seqName).join(" and ") || `Campaign ${T(c.instantly_campaign_id).slice(0, 8)}`}</div>
                               <div className="opacity-80">{c.total_leads} leads</div>
-                              {c.shared && <div className="text-[10px]">Shared by {(c.sequences || []).map(seqName).join(" and ")}</div>}
+                              {c.shared && <div className="text-[10px]">One campaign shared by both sequences</div>}
                           </button>
                       ))}
                 {(mode === "sequence" ? sequences : campaigns).length === 0 && <p className="text-sm text-slate-500">Nothing to show.</p>}

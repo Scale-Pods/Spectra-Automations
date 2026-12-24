@@ -127,9 +127,36 @@ export function extractReplyDate(lead: any): Date | null {
     return null;
 }
 
-export function cleanMessageContent(raw: any, fallback: string = "Lead replied"): string {
-    if (!raw || !String(raw).trim()) return fallback;
+const REPLY_TEXT_KEYS = ["text", "body_text", "body", "content", "message", "reply"];
+
+/**
+ * Some replies are stored as a record such as {"text":"Sure","channel":"email","message_id":"..."}
+ * (as an object, a JSON string, or a string cut off part way). Returns only what the customer wrote.
+ * Anything that is not such a record comes back unchanged.
+ */
+export function plainReplyText(raw: any): string {
+    if (raw === null || raw === undefined) return "";
+    if (Array.isArray(raw)) return raw.length ? plainReplyText(raw[raw.length - 1]) : "";
+    if (typeof raw === "object") {
+        for (const k of REPLY_TEXT_KEYS) if (raw[k]) return plainReplyText(raw[k]);
+        return raw.subject ? String(raw.subject) : "";
+    }
     const str = String(raw).trim();
+    const body = str.replace(/^"(?=[{[])/, "").replace(/(?<=[}\]])"$/, "");
+    if (!/^[{[]\s*[{"\]}]/.test(body)) return str;
+    try {
+        return plainReplyText(JSON.parse(body));
+    } catch {
+        // Cut off or badly escaped: pull the text field out directly.
+        const m = body.match(/\\?"(?:text|body_text|body|content|message|reply)\\?"\s*:\s*\\?"((?:\\.|[^"\\])*)/);
+        if (!m) return str;
+        return m[1].replace(/\\n/g, "\n").replace(/\\(["\\/])/g, "$1");
+    }
+}
+
+export function cleanMessageContent(raw: any, fallback: string = "Lead replied"): string {
+    const str = plainReplyText(raw).trim();
+    if (!str) return fallback;
 
     // Strip ISO, US Date, DD/MM/YYYY, and YYYY-MM-DD timestamp suffixes/lines
     let clean = str

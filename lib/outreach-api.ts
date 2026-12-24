@@ -36,10 +36,25 @@ export function denyMsg(r: ApiFail) {
     return `You don't have access (${r.error_code}${r.status ? `, HTTP ${r.status}` : ''}): ${r.message}`;
 }
 
-/** "SEQ_WINBACK_DORMANT_180" -> "Winback dormant 180" */
-export function readableSequence(id: string): string {
-    const t = id.replace(/^SEQ_/, '').replace(/_/g, ' ').toLowerCase();
+const FULL_FORMS: [RegExp, string][] = [
+    [/\bamc\b/g, 'annual maintenance contract'],
+    [/\bacq\b/g, 'acquisition'],
+    [/\bfin\b/g, 'finance'],
+    [/\brec\b/g, 'recurring'],
+    [/\bac\b/g, 'air conditioning'],
+    [/\bwinback dormant 180\b/g, 'win back customers dormant 180 days'],
+    [/\bwinback\b/g, 'win back'],
+];
+
+/** "AMC_RENEWAL_EXPIRING" -> "Annual maintenance contract renewal expiring" */
+export function fullWords(value: string): string {
+    let t = String(value || '').replace(/_/g, ' ').trim().toLowerCase();
+    for (const [short, full] of FULL_FORMS) t = t.replace(short, full);
     return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
+export function readableSequence(id: string): string {
+    return fullWords(id.replace(/^SEQ_/, ''));
 }
 
 // ---- section 4: client-side checks ----

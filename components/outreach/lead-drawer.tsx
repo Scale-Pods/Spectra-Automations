@@ -1,11 +1,11 @@
 "use client";
 
-import { WhyDetails } from "@/components/outreach/why-card";
+import { WhyDetails, plainReason } from "@/components/outreach/why-card";
 import React, { useCallback, useEffect, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Banner, Btn, Chip, Skeleton } from "@/components/outreach/ui";
 import { LeadActionDialog } from "@/components/outreach/lead-actions";
-import { ApiFail, fmtDate, isAccessDenied, denyMsg, outreachCall } from "@/lib/outreach-api";
+import { ApiFail, fmtDate, isAccessDenied, denyMsg, outreachCall, fullWords } from "@/lib/outreach-api";
 
 const PLAN_TONE: Record<string, "green" | "blue" | "slate"> = { DONE: "green", CURRENT: "blue", LATER: "slate", NOT_STARTED: "slate" };
 
@@ -78,7 +78,7 @@ export function LeadDrawer({
                         {notIn ? (
                             <Banner tone="blue">
                                 <strong>Not in any outreach sequence.</strong>
-                                {lead.decision?.action ? ` Decision: ${lead.decision.action}.` : ""} {lead.why?.summary || (typeof lead.why === "string" ? lead.why : "")}
+                                {lead.decision?.action ? ` Decision: ${fullWords(lead.decision.action)}.` : ""} {plainReason(lead.why)}
                             </Banner>
                         ) : (
                             <>
@@ -132,7 +132,7 @@ export function LeadDrawer({
 
                         <section>
                             <h4 className="text-[10px] font-bold uppercase text-slate-500 mb-2">Why this lead is here</h4>
-                            {lead.why?.summary && <p className="mb-2 text-xs text-slate-700">{lead.why.summary}</p>}
+                            {lead.why && <p className="mb-2 text-xs text-slate-700">{plainReason(lead.why)}</p>}
                             <div className="rounded-xl border border-slate-200 bg-white p-3"><WhyDetails why={lead.why} customerId={customerId} /></div>
                             {(lead.decision_log || []).length > 0 && (
                                 <details className="mt-2">

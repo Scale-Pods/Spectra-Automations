@@ -1,3 +1,4 @@
+import { plainReplyText } from '@/lib/reply-utils';
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 
@@ -74,7 +75,7 @@ function extractCustomerEmailContent(c: any): string {
     }
     const reply = c.email_reply || c.email_replied || c["Email Replied"];
     if (reply && String(reply).trim() && !["no", "none", "0", "false"].includes(String(reply).toLowerCase().trim())) {
-        lines.push(`Inbound Email: ${String(reply).trim()}`);
+        lines.push(`Inbound Email: ${plainReplyText(reply).trim()}`);
     }
     if (lines.length === 0 && (c.summary || c.note)) {
         lines.push(`Inbound Email: ${c.summary || c.note}`);

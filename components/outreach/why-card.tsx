@@ -1,15 +1,12 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, X } from "lucide-react";
-import { fmtDate } from "@/lib/outreach-api";
+import { fmtDate, fullWords } from "@/lib/outreach-api";
 import { DECISION_RULES, Facts, describeSignal } from "@/lib/decision-rules";
 
-const nice = (v: any): string => {
-    const t = String(v ?? "").replace(/_/g, " ").trim().toLowerCase();
-    return t ? t.charAt(0).toUpperCase() + t.slice(1) : "";
-};
+const nice = (v: any): string => fullWords(String(v ?? ""));
 const text = (v: any): string => (v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v));
 
 type Tone = "ok" | "bad" | "warn" | "idle";
@@ -154,21 +151,77 @@ export function WhyDetails({ why, customerId }: { why: any; customerId?: string 
     );
 }
 
+/** One plain sentence per rule, for the table. The hover card has the details. */
+const PLAIN_REASON: Record<string, string> = {
+    SUPP_HARD_OPTOUT: "They asked not to be contacted.",
+    SUPP_HARD_UNREACHABLE: "No email or phone number to reach them.",
+    SUPP_OPERATIONAL_ACTIVE_JOB: "They have a job in progress.",
+    FIN_OVERDUE_COLLECTION: "They have an overdue invoice.",
+    OPP_PENDING_QUOTE: "They have a quote waiting for a reply.",
+    CONTRACT_AMC_RENEWAL: "Their annual maintenance contract is due for renewal.",
+    PERIODIC_AC_SERVICE_RENEWAL: "Their air conditioning is due for its regular service.",
+    ANNUAL_MAINTENANCE_RENEWAL: "Their yearly maintenance is due.",
+    SEASONAL_AC_MAINTENANCE: "Time for their summer air conditioning service.",
+    WINBACK_DORMANT_180_PLUS: "No service from us in over six months.",
+    ACQ_UNCONVERTED_INQUIRY: "They got a quote but never booked a job.",
+};
+
+export function plainReason(why: any): string {
+    if (!why || typeof why !== "object") return text(why);
+    const matched: any[] = Array.isArray(why.matched_rules) ? why.matched_rules : [];
+    const primary = matched.find((m) => m?.role === "PRIMARY") || matched[0];
+    return PLAIN_REASON[String(primary?.rule_id)] || nice(why.action) || text(why.summary);
+}
+
+/** Beside the cell if there is room, otherwise over it; always fully inside the window. */
+export function placeCard(cell: { left: number; right: number; top: number }, height: number, vw: number, vh: number) {
+    const gap = 8;
+    const width = Math.min(380, vw - gap * 2);
+    const maxHeight = vh - gap * 2;
+    const beside = cell.left - width - gap >= gap ? cell.left - width - gap : cell.right + gap;
+    const left = Math.max(gap, Math.min(beside, vw - width - gap));
+    const top = Math.max(gap, Math.min(cell.top, vh - Math.min(height, maxHeight) - gap));
+    return { left, top, width, maxHeight };
+}
+
 /** The table cell: one clean line; hovering (or focusing) shows the full explanation in a floating card. */
 export function WhyCell({ why, customerId }: { why: any; customerId?: string | null }) {
     const ref = useRef<HTMLDivElement>(null);
-    const [pos, setPos] = useState<{ top: number; left: number; up: boolean } | null>(null);
-    const summary = typeof why === "string" ? why : text(why?.summary);
+    const card = useRef<HTMLDivElement>(null);
+    const closing = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+    const [open, setOpen] = useState(false);
+    const summary = plainReason(why);
     const rich = why && typeof why === "object";
 
     const show = () => {
-        const r = ref.current?.getBoundingClientRect();
-        if (!r) return;
-        const width = 380;
-        const left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8));
-        const up = r.bottom > window.innerHeight * 0.55;
-        setPos({ left, top: up ? r.top - 8 : r.bottom + 8, up });
+        clearTimeout(closing.current);
+        setOpen(true);
     };
+    // A short delay lets the pointer travel from the cell onto the card, to scroll it.
+    const hide = () => {
+        closing.current = setTimeout(() => setOpen(false), 150);
+    };
+    useEffect(() => () => clearTimeout(closing.current), []);
+
+    // Keep the whole card on screen. Its height changes when the lead's data arrives, so watch its size.
+    useLayoutEffect(() => {
+        const el = card.current;
+        if (!open || !el) return;
+        const place = () => {
+            const r = ref.current?.getBoundingClientRect();
+            if (!r) return;
+            const { left, top, width, maxHeight } = placeCard(r, el.scrollHeight + 2, window.innerWidth, window.innerHeight);
+            Object.assign(el.style, { left: `${left}px`, top: `${top}px`, width: `${width}px`, maxHeight: `${maxHeight}px`, visibility: "visible" });
+        };
+        place();
+        const watch = new ResizeObserver(place);
+        if (el.firstElementChild) watch.observe(el.firstElementChild);
+        window.addEventListener("resize", place);
+        return () => {
+            watch.disconnect();
+            window.removeEventListener("resize", place);
+        };
+    }, [open]);
 
     if (!summary && !rich) return <span>—</span>;
     return (
@@ -177,20 +230,25 @@ export function WhyCell({ why, customerId }: { why: any; customerId?: string | n
                 ref={ref}
                 tabIndex={rich ? 0 : undefined}
                 onMouseEnter={rich ? show : undefined}
-                onMouseLeave={() => setPos(null)}
+                onMouseLeave={hide}
                 onFocus={rich ? show : undefined}
-                onBlur={() => setPos(null)}
+                onBlur={hide}
                 className={`line-clamp-2 break-words ${rich ? "cursor-help underline decoration-dotted decoration-slate-300 underline-offset-2" : ""}`}
             >
-                {summary || nice(why?.action) || "—"}
+                {summary || "—"}
             </div>
-            {rich && pos &&
+            {rich && open &&
                 createPortal(
                     <div
-                        style={{ position: "fixed", left: pos.left, top: pos.top, width: 380, transform: pos.up ? "translateY(-100%)" : undefined, zIndex: 60 }}
-                        className="pointer-events-none max-h-[70vh] overflow-hidden rounded-xl border border-slate-200 bg-white p-3 text-slate-800 shadow-2xl"
+                        ref={card}
+                        onMouseEnter={show}
+                        onMouseLeave={hide}
+                        style={{ position: "fixed", left: 0, top: 0, visibility: "hidden", zIndex: 60 }}
+                        className="overflow-y-auto overscroll-contain rounded-xl border border-slate-200 bg-white text-slate-800 shadow-2xl"
                     >
-                        <WhyDetails why={why} customerId={customerId} />
+                        <div className="p-3">
+                            <WhyDetails why={why} customerId={customerId} />
+                        </div>
                     </div>,
                     document.body
                 )}

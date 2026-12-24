@@ -1,5 +1,6 @@
 "use client";
 
+import { plainReplyText } from "@/lib/reply-utils";
 import { LMLoader } from "@/components/spectra-loader";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -74,7 +75,7 @@ export default function ReceivedEmailsPage() {
                             status: "Replied",
                             subject: m.subject || lead.subject || "Re: Campaign Outreach",
                             timestamp,
-                            content: m.body_text || m.content || m.subject || "Inbound response received.",
+                            content: plainReplyText(m.body_text || m.content || m.subject || "Inbound response received."),
                             originalDate: dateRaw || new Date().toISOString(),
                             loop: "Email Campaign",
                             repliedToStep: "Outreach Email",
@@ -87,7 +88,11 @@ export default function ReceivedEmailsPage() {
 
         // 2. Fallback to allLeads if no inbound messages found from API
         if (result.length === 0) {
+            const seen = new Set<string>(); // one customer appears in several lists, under different list ids
             allLeads.forEach((lead: any) => {
+                const key = String(lead.lead_id || lead.id || lead.email || "").replace(/^(intro|followup|nurture|master)-/, "");
+                if (key && seen.has(key)) return;
+                seen.add(key);
                 const hasReply = lead.email_reply &&
                     String(JSON.stringify(lead.email_reply)) !== '[]' &&
                     String(JSON.stringify(lead.email_reply)) !== 'null' &&
@@ -97,14 +102,7 @@ export default function ReceivedEmailsPage() {
                     const senderEmail = lead.email || lead.lead_email || lead.Email || 'Prospect';
                     const leadName = lead.full_name || lead.customer_name || lead.name || 'Lead';
                     let content = "Inbound email response received.";
-                    if (Array.isArray(lead.email_reply) && lead.email_reply.length > 0) {
-                        const lastItem = lead.email_reply[lead.email_reply.length - 1];
-                        content = lastItem.body_text || lastItem.content || lastItem.subject || JSON.stringify(lastItem);
-                    } else if (typeof lead.email_reply === 'object') {
-                        content = lead.email_reply.body_text || lead.email_reply.content || JSON.stringify(lead.email_reply);
-                    } else {
-                        content = String(lead.email_reply);
-                    }
+                    content = plainReplyText(lead.email_reply) || content;
                     const dateRaw = lead.updated_at || lead.created_at || lead.eworks_created_on;
                     const timestamp = dateRaw ? format(new Date(dateRaw), "yyyy-MM-dd HH:mm") : "Recent";
 
