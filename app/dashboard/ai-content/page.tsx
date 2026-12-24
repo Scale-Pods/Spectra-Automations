@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { imageVersions, lineageOf, versionOf } from "@/lib/studio-versions";
+import { MarketingNavTabs } from "@/components/marketing/nav-tabs";
 import { 
     DUBAI_MAINTENANCE_SERVICES, 
     DUBAI_LOCATIONS, 
@@ -52,6 +53,7 @@ import {
     Camera,
     Sun,
     Palette,
+    Megaphone,
     Flame,
     Tag,
     ChevronDown,
@@ -946,6 +948,28 @@ export default function AIContentStudioPage() {
         setCarouselSlides(carouselSlides.map((s, i) => i === idx ? { ...s, [field]: val } : s));
     };
 
+    // Export to Ads Manager
+    const handleExportToAdsManager = (imageUrl?: string) => {
+        const primaryImage = imageUrl || (activeJob?.image_urls && activeJob.image_urls[0]) || null;
+        const adDraft = {
+            headline: generatedOutput.headline,
+            primaryText: generatedOutput.caption,
+            cta: isImageFormat ? "Get Offer" : "Learn More",
+            objective: "Conversions",
+            targetAudience: `Homeowners & Villa Residents in ${selectedLocation}`,
+            productName: DUBAI_MAINTENANCE_SERVICES.find(s => s.id === selectedServiceId)?.name || "Spectra AC Servicing",
+            platform: platforms.includes('facebook') || platforms.includes('instagram') ? 'meta' : 'google',
+            imageUrl: primaryImage
+        };
+
+        try {
+            localStorage.setItem("SPECTRA_PENDING_AD_DRAFT", JSON.stringify(adDraft));
+            router.push("/dashboard/ads-manager?action=new-campaign");
+        } catch (e) {
+            console.error(e);
+        }
+    };
+
     // Download copy deck
     const handleDownloadDeck = () => {
         const textContent = `=====================================================
@@ -1171,6 +1195,7 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
     return (
         <div className="space-y-6 pb-16 max-w-7xl mx-auto font-sans">
             {/* Top Navigation Switcher */}
+            <MarketingNavTabs />
 
             {/* Studio Header Bar */}
             <div className="bg-white border border-slate-200/90 shadow-sm rounded-2xl p-6 relative overflow-hidden">
@@ -3287,6 +3312,14 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
                                                             </span>
                                                         </div>
 
+                                                        <Button
+                                                            size="sm"
+                                                            onClick={() => handleExportToAdsManager(activeJob.image_urls[0])}
+                                                            className="h-8 text-xs px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold flex items-center gap-1.5 shadow-2xs"
+                                                        >
+                                                            <Megaphone className="h-3.5 w-3.5 text-cyan-400" />
+                                                            <span>Use in Ad Campaign</span>
+                                                        </Button>
                                                     </div>
                                                 </div>
                                             ) : (
@@ -3348,6 +3381,14 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
                                                                             {activeJobCost.formattedPerImage}
                                                                         </span>
                                                                     </div>
+                                                                    <Button
+                                                                        size="sm"
+                                                                        onClick={() => handleExportToAdsManager(imgUrl)}
+                                                                        className="w-full h-7 text-[11px] rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold flex items-center justify-center gap-1"
+                                                                    >
+                                                                        <Megaphone className="h-3 w-3 text-cyan-400" />
+                                                                        <span>Use in Ad</span>
+                                                                    </Button>
                                                                 </div>
                                                             </div>
                                                         );
@@ -3861,6 +3902,18 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
                                                             </span>
 
                                                             <div className="flex items-center gap-1.5">
+                                                                {firstImg && (
+                                                                    <Button
+                                                                        type="button"
+                                                                        size="sm"
+                                                                        variant="outline"
+                                                                        onClick={() => handleExportToAdsManager(firstImg)}
+                                                                        className="h-6 text-[10px] px-2 rounded-lg border-slate-200 font-semibold"
+                                                                    >
+                                                                        <Megaphone className="h-2.5 w-2.5 mr-1 text-violet-600" />
+                                                                        Use in Ad
+                                                                    </Button>
+                                                                )}
                                                                 <Button
                                                                     type="button"
                                                                     size="sm"
@@ -3896,6 +3949,14 @@ Total Job Cost: ${activeJobCost.formattedTotal} (AED)
 
                             {/* Bottom Universal Action Deck */}
                             <div className="pt-3 border-t border-slate-100 space-y-2.5">
+                                <Button
+                                    onClick={() => handleExportToAdsManager()}
+                                    className="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-2xl h-11 text-xs gap-2 shadow-sm"
+                                >
+                                    <Megaphone className="h-4 w-4 text-cyan-400" />
+                                    <span>Deploy Directly to Ads Manager</span>
+                                    <ArrowRight className="h-3.5 w-3.5 ml-auto text-slate-400" />
+                                </Button>
 
                                 <div className="grid grid-cols-2 gap-2">
                                     <Button
