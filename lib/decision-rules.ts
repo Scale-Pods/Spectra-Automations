@@ -8,6 +8,7 @@ export const DECISION_FACT_COLUMNS = [
     'is_opted_out', 'email', 'phone_e164',
     'active_job_count', 'latest_job_id', 'latest_job_status_text', 'latest_job_updated_on',
     'has_overdue_invoice', 'overdue_invoice_count', 'latest_overdue_invoice_id', 'latest_overdue_invoice_balance_amount', 'latest_overdue_invoice_due_date',
+    'total_outstanding_balance', 'eworks_invoices_synced_at', 'has_ac_service_history',
     'has_pending_quote', 'pending_quote_count', 'latest_pending_quote_id', 'latest_pending_quote_total', 'latest_pending_quote_date', 'latest_pending_quote_expiry_date',
     'has_amc', 'amc_status', 'amc_expiry_date', 'amc_source_job_id', 'has_amc_quote', 'latest_amc_quote_id', 'latest_amc_quote_date', 'latest_amc_quote_status',
     'completed_job_count', 'last_ac_service_date', 'last_service_date', 'latest_quoted_service_category', 'latest_job_completed_date',
@@ -30,6 +31,8 @@ export interface RuleDef {
     /** a suppression rule stops outreach; the others pick what to send */
     blocks?: boolean;
     check: (f: Facts, now: Date) => RuleCheck;
+    /** further [label, value] lines to show under the proof */
+    extra?: (f: Facts) => [string, string][];
 }
 
 const DAY = 86_400_000;
@@ -54,8 +57,16 @@ const aed = (v: any) => `AED ${Number(num(v) ?? 0).toLocaleString('en-US', { max
 export function daysSinceLastService(f: Facts, now: Date): number | null {
     return daysSince(f.last_service_date ?? f.latest_job_completed_date, now);
 }
+/** Same test as the decision engine. */
 const isAcCustomer = (f: Facts) =>
-    has(f.last_ac_service_date) || /\bac\b|air.?con|a\/c/i.test(String(f.latest_quoted_service_category || ''));
+    f.has_ac_service_history === true || String(f.latest_quoted_service_category || '').trim().toUpperCase() === 'AC';
+
+/** "AED 1,200, due 3 Nov 2026" for the latest overdue invoice, or '' when not known. */
+export function overdueSummary(f: Facts): string {
+    if (num(f.latest_overdue_invoice_balance_amount) === null) return '';
+    const due = when(f.latest_overdue_invoice_due_date);
+    return `${aed(f.latest_overdue_invoice_balance_amount)}${due ? `, due ${dateText(f.latest_overdue_invoice_due_date)}` : ''}`;
+}
 
 const unknown = (needs: string): RuleCheck => ({ met: null, needs, proof: 'The data needed to check this is not available.' });
 
@@ -95,8 +106,15 @@ export const DECISION_RULES: Record<string, RuleDef> = {
     },
     FIN_OVERDUE_COLLECTION: {
         title: 'Overdue invoice to collect',
+        extra: (f) => {
+            const synced = when(f.eworks_invoices_synced_at);
+            return [
+                ['Total owed', num(f.total_outstanding_balance) === null ? 'not available' : aed(f.total_outstanding_balance)],
+                ['Last checked in eWorks', synced ? synced.toLocaleString([], { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'not available'],
+            ];
+        },
         check: (f) => {
-            const needs = 'An overdue invoice with a balance of at least AED 50.';
+            const needs = 'An invoice still Issued or Part Paid in eWorks, past its due date, with at least AED 50 left to pay.';
             if (!('has_overdue_invoice' in f)) return unknown(needs);
             const bal = num(f.latest_overdue_invoice_balance_amount);
             const met = f.has_overdue_invoice === true && bal !== null && bal >= 50;
@@ -129,7 +147,7 @@ export const DECISION_RULES: Record<string, RuleDef> = {
     CONTRACT_AMC_RENEWAL: {
         title: 'Annual maintenance contract renewal',
         check: (f) => {
-            const needs = 'The customer has an AMC, or an AMC quote (60 days notice before expiry, 30 days grace after).';
+            const needs = 'An AMC, or an AMC quote on file.';
             if (!('has_amc' in f) && !('has_amc_quote' in f)) return unknown(needs);
             const met = f.has_amc === true || f.has_amc_quote === true;
             const parts: string[] = [];
@@ -141,11 +159,11 @@ export const DECISION_RULES: Record<string, RuleDef> = {
     PERIODIC_AC_SERVICE_RENEWAL: {
         title: 'Periodic AC service due',
         check: (f, now) => {
-            const needs = 'AC customer with a completed job, last service 90 to 119 days ago.';
+            const needs = 'AC customer with a completed job, last service 90 days ago or more.';
             if (!('completed_job_count' in f)) return unknown(needs);
             const d = daysSinceLastService(f, now);
             const jobs = num(f.completed_job_count) ?? 0;
-            const met = isAcCustomer(f) && jobs > 0 && d !== null && d >= 90 && d < 120;
+            const met = isAcCustomer(f) && jobs > 0 && d !== null && d >= 90;
             return { met, needs, proof: `${isAcCustomer(f) ? 'AC customer' : 'Not an AC customer'}, ${jobs} completed job(s), last service ${d === null ? 'date unknown' : `${d} days ago`}.` };
         },
     },
@@ -189,15 +207,14 @@ export const DECISION_RULES: Record<string, RuleDef> = {
     ACQ_UNCONVERTED_INQUIRY: {
         title: 'Quote that never became a job',
         check: (f) => {
-            const needs = 'No completed jobs, and a quote of at least AED 500.';
+            const needs = 'No completed jobs, and a quote on file.';
             if (!('completed_job_count' in f)) return unknown(needs);
             const jobs = num(f.completed_job_count) ?? 0;
-            const total = num(f.latest_quote_total);
-            const met = jobs === 0 && has(f.latest_quote_id) && total !== null && total >= 500;
+            const met = jobs === 0 && has(f.latest_quote_id);
             return {
                 met, needs,
                 proof: has(f.latest_quote_id)
-                    ? `${jobs} completed jobs. Quote ${f.latest_quote_ref ?? ''} (#${f.latest_quote_id}) for ${aed(total)}${total !== null ? (total >= 500 ? ' (at least AED 500)' : ' (under AED 500)') : ''}${has(f.latest_quote_status_text) ? `, status: ${f.latest_quote_status_text}` : ''}.`
+                    ? `${jobs} completed jobs. Quote ${f.latest_quote_ref ?? ''} (#${f.latest_quote_id}) for ${aed(f.latest_quote_total)}${has(f.latest_quote_status_text) ? `, status: ${f.latest_quote_status_text}` : ''}.`
                     : `${jobs} completed jobs and no quote on file.`,
             };
         },

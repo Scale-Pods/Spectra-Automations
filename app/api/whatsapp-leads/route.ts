@@ -1,3 +1,4 @@
+import { fetchAllRows } from '@/lib/fetch-all';
 import { NextRequest, NextResponse } from 'next/server';
 import { fetchMessages, groupMessagesByRecipient } from '@/lib/messages-data';
 import { supabaseAdmin } from '@/lib/supabase';
@@ -36,9 +37,7 @@ export async function GET(request: NextRequest) {
         });
 
         // Also query customers table to join customer data if available (select lean columns only)
-        const { data: customerRows } = await supabaseAdmin
-            .from('customers')
-            .select('id, full_name, customer_name, phone_e164, eworks_customer_id, email, city, address_line, total_job_count, total_invoiced_value, latest_quoted_service_category, human_handoff_mode, human_handoff_until');
+        const { data: customerRows } = await fetchAllRows(() => supabaseAdmin.from('customers').select('id, full_name, customer_name, phone_e164, eworks_customer_id, email, city, address_line, total_job_count, total_invoiced_value, latest_quoted_service_category, human_handoff_mode, human_handoff_until'));
 
         const handoffNow = Date.now();
         const customersMap = new Map<string, any>();

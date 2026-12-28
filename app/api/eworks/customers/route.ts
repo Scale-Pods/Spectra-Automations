@@ -1,3 +1,4 @@
+import { fetchAllRows } from '@/lib/fetch-all';
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { getCachedData, setCachedData } from '@/lib/cache-utils';
@@ -33,10 +34,7 @@ export async function GET(request: NextRequest) {
         if (toDate) toDate.setHours(23, 59, 59, 999);
 
         // 1. Fetch all customer records from Supabase public.customers table
-        const { data: allCustomers, error } = await supabaseAdmin
-            .from('customers')
-            .select('*')
-            .order('eworks_last_updated_on', { ascending: false, nullsFirst: false });
+        const { data: allCustomers, error } = await fetchAllRows(() => supabaseAdmin.from('customers').select('*').order('eworks_last_updated_on', { ascending: false, nullsFirst: false }));
 
         // Never fall back to built-in sample customers: staff could act on made-up people.
         if (error) {

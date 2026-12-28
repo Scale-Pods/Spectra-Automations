@@ -4,7 +4,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, X } from "lucide-react";
 import { fmtDate, fullWords } from "@/lib/outreach-api";
-import { DECISION_RULES, Facts, describeSignal } from "@/lib/decision-rules";
+import { DECISION_RULES, Facts, describeSignal, overdueSummary } from "@/lib/decision-rules";
 
 const nice = (v: any): string => fullWords(String(v ?? ""));
 const text = (v: any): string => (v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v));
@@ -35,13 +35,30 @@ function Row({ tone, title, badge, children }: { tone: Tone; title: string; badg
 }
 
 const factsCache = new Map<string, { at: number; p: Promise<Facts | null> }>();
+let queued: { id: string; done: (f: Facts | null) => void }[] = [];
+/** Ids asked for in the same tick go to the server together (100 per request). */
+function requestFacts(id: string): Promise<Facts | null> {
+    return new Promise((done) => {
+        if (!queued.length) {
+            setTimeout(() => {
+                const all = queued;
+                queued = [];
+                for (let i = 0; i < all.length; i += 100) {
+                    const batch = all.slice(i, i + 100);
+                    fetch(`/api/outreach/decision-facts?customer_ids=${batch.map((b) => encodeURIComponent(b.id)).join(",")}`, { cache: "no-store" })
+                        .then((r) => (r.ok ? r.json() : null))
+                        .catch(() => null)
+                        .then((d) => batch.forEach((b) => b.done((d?.ok && d.facts?.[b.id]) || null)));
+                }
+            }, 0);
+        }
+        queued.push({ id, done });
+    });
+}
 function loadFacts(customerId: string): Promise<Facts | null> {
     const hit = factsCache.get(customerId);
     if (hit && Date.now() - hit.at < 60_000) return hit.p;
-    const p = fetch(`/api/outreach/decision-facts?customer_id=${encodeURIComponent(customerId)}`, { cache: "no-store" })
-        .then((r) => (r.ok ? r.json() : null))
-        .then((d) => (d?.ok ? (d.facts as Facts) : null))
-        .catch(() => null);
+    const p = requestFacts(customerId);
     factsCache.set(customerId, { at: Date.now(), p });
     return p;
 }
@@ -85,6 +102,9 @@ function RuleRow({ m, facts, badge }: { m: any; facts: Facts | null | undefined;
                     {res.met === false && <span className="ml-1 font-semibold text-amber-700">Not true on today&apos;s data, so something changed since this decision.</span>}
                 </div>
             )}
+            {facts && def.extra?.(facts).map(([label, value]) => (
+                <div key={label}><span className="font-semibold text-slate-700">{label}:</span> {value}</div>
+            ))}
         </Row>
     );
 }
@@ -120,13 +140,15 @@ export function WhyDetails({ why, customerId }: { why: any; customerId?: string 
                         <RuleRow key={i} m={m} facts={facts} badge="Also matched" />
                     ))}
                     {eligible !== undefined && eligible !== null && (
-                        eligible ? (
-                            <Row tone="ok" title="Allowed to be contacted">No opt-out, block or suppression stops outreach.</Row>
+                        eligible && why.suppression_reason ? (
+                            <Row tone="warn" title={marketingHeld(why.suppression_reason)} />
+                        ) : eligible ? (
+                            <Row tone="ok" title="Allowed to be contacted">No opt-out or block stops outreach.</Row>
                         ) : (
                             <Row tone="bad" title="Not allowed to be contacted">{why.suppression_reason ? nice(why.suppression_reason) : "Something blocks outreach for this lead."}</Row>
                         )
                     )}
-                    {eligible !== false && why.suppression_reason && <Row tone="bad" title="Suppressed">{nice(why.suppression_reason)}</Row>}
+                    {(eligible === undefined || eligible === null) && why.suppression_reason && <Row tone="bad" title="Suppressed">{nice(why.suppression_reason)}</Row>}
                     {codes.map((c, i) => (
                         <Row key={i} tone="bad" title={nice(c)} />
                     ))}
@@ -158,7 +180,7 @@ const PLAIN_REASON: Record<string, string> = {
     SUPP_OPERATIONAL_ACTIVE_JOB: "They have a job in progress.",
     FIN_OVERDUE_COLLECTION: "They have an overdue invoice.",
     OPP_PENDING_QUOTE: "They have a quote waiting for a reply.",
-    CONTRACT_AMC_RENEWAL: "Their annual maintenance contract is due for renewal.",
+    CONTRACT_AMC_RENEWAL: "They have an annual maintenance contract or quote on file.",
     PERIODIC_AC_SERVICE_RENEWAL: "Their air conditioning is due for its regular service.",
     ANNUAL_MAINTENANCE_RENEWAL: "Their yearly maintenance is due.",
     SEASONAL_AC_MAINTENANCE: "Time for their summer air conditioning service.",
@@ -166,11 +188,20 @@ const PLAIN_REASON: Record<string, string> = {
     ACQ_UNCONVERTED_INQUIRY: "They got a quote but never booked a job.",
 };
 
+const primaryRuleId = (why: any): string => {
+    const matched: any[] = why && Array.isArray(why.matched_rules) ? why.matched_rules : [];
+    return String((matched.find((m) => m?.role === "PRIMARY") || matched[0])?.rule_id);
+};
+/** The amber line for a lead that may be contacted while marketing is held back. */
+function marketingHeld(reason: any): string {
+    return /overdue|invoice/i.test(String(reason))
+        ? "Marketing messages held: overdue invoice. Payment follow-up still runs."
+        : `Marketing messages held: ${nice(reason).toLowerCase()}.`;
+}
+
 export function plainReason(why: any): string {
     if (!why || typeof why !== "object") return text(why);
-    const matched: any[] = Array.isArray(why.matched_rules) ? why.matched_rules : [];
-    const primary = matched.find((m) => m?.role === "PRIMARY") || matched[0];
-    return PLAIN_REASON[String(primary?.rule_id)] || nice(why.action) || text(why.summary);
+    return PLAIN_REASON[primaryRuleId(why)] || nice(why.action) || text(why.summary);
 }
 
 /** Beside the cell if there is room, otherwise over it; always fully inside the window. */
@@ -190,7 +221,9 @@ export function WhyCell({ why, customerId }: { why: any; customerId?: string | n
     const card = useRef<HTMLDivElement>(null);
     const closing = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
     const [open, setOpen] = useState(false);
-    const summary = plainReason(why);
+    const owes = useFacts(primaryRuleId(why) === "FIN_OVERDUE_COLLECTION" ? customerId : null);
+    const amount = owes ? overdueSummary(owes) : "";
+    const summary = amount ? `Overdue invoice: ${amount}.` : plainReason(why);
     const rich = why && typeof why === "object";
 
     const show = () => {

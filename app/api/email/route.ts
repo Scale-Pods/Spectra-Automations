@@ -1,3 +1,4 @@
+import { fetchAllRows } from '@/lib/fetch-all';
 import { NextRequest, NextResponse } from 'next/server';
 import { fetchMessages, groupMessagesByRecipient } from '@/lib/messages-data';
 import { supabaseAdmin } from '@/lib/supabase';
@@ -17,9 +18,7 @@ export async function GET(request: NextRequest) {
         });
 
         // Query customers table to join customer data if available
-        const { data: customerRows } = await supabaseAdmin
-            .from('customers')
-            .select('*');
+        const { data: customerRows } = await fetchAllRows(() => supabaseAdmin.from('customers').select('*'));
 
         const customersMap = new Map<string, any>();
         (customerRows || []).forEach(c => {

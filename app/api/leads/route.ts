@@ -1,3 +1,4 @@
+import { fetchAllRows } from '@/lib/fetch-all';
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { getCachedData, setCachedData } from '@/lib/cache-utils';
@@ -19,19 +20,15 @@ export async function GET(request: NextRequest) {
         }
 
         // Fetch customers from live public.customers table
-        let query = supabaseAdmin
-            .from('customers')
-            .select('*')
-            .order('created_at', { ascending: false });
-
-        if (from) {
-            query = query.gte('created_at', from);
-        }
-        if (to) {
-            query = query.lte('created_at', to);
-        }
-
-        const { data: customerRows, error: custError } = await query;
+        const { data: customerRows, error: custError } = await fetchAllRows(() => {
+            let query = supabaseAdmin
+                .from('customers')
+                .select('*')
+                .order('created_at', { ascending: false });
+            if (from) query = query.gte('created_at', from);
+            if (to) query = query.lte('created_at', to);
+            return query;
+        });
 
         let allCustomers = customerRows || [];
         

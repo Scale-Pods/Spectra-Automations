@@ -51,6 +51,7 @@ import { format, subDays } from "date-fns";
 import { DateRange } from "react-day-picker";
 import { DateRangePicker } from "@/components/ui/date-range-picker";
 import { getCachedData, setCachedData } from "@/lib/cache-utils";
+import { Contactability } from "@/components/dashboard/contactability";
 
 export default function EworksDashboardPage() {
     const [searchTerm, setSearchTerm] = useState("");
@@ -553,6 +554,9 @@ export default function EworksDashboardPage() {
                     </CardContent>
                 </Card>
             </div>
+
+            {/* Who can be messaged */}
+            <Contactability />
 
             {/* Main eWorks Customer Directory Table Section */}
             <Card className="bg-white/90 backdrop-blur-xl border border-slate-200/80 shadow-md text-slate-900 rounded-2xl overflow-hidden">

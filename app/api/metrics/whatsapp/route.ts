@@ -1,3 +1,4 @@
+import { fetchAllRows } from '@/lib/fetch-all';
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { fetchMessages } from '@/lib/messages-data';
@@ -22,9 +23,7 @@ export async function GET(request: NextRequest) {
         });
 
         // Also fetch customer table for fallback/supplement
-        const { data: customers } = await supabaseAdmin
-            .from('customers')
-            .select('*');
+        const { data: customers } = await fetchAllRows(() => supabaseAdmin.from('customers').select('*'));
 
         let totalReachouts = 0;
         let totalReplies = 0;

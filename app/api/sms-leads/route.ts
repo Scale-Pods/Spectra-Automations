@@ -1,3 +1,4 @@
+import { fetchAllRows } from '@/lib/fetch-all';
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 
@@ -14,10 +15,7 @@ export async function GET(request: NextRequest) {
         const toDate = toParam ? new Date(toParam) : undefined;
 
         // Fetch customers with phone numbers
-        const { data: customerRows } = await supabaseAdmin
-            .from('customers')
-            .select('*')
-            .order('created_at', { ascending: false });
+        const { data: customerRows } = await fetchAllRows(() => supabaseAdmin.from('customers').select('*').order('created_at', { ascending: false }));
 
         const customers = customerRows || [];
 

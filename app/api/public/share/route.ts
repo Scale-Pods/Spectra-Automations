@@ -1,3 +1,4 @@
+import { fetchAllRows } from '@/lib/fetch-all';
 import { plainReplyText } from '@/lib/reply-utils';
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
@@ -122,9 +123,7 @@ export async function GET(request: NextRequest) {
         }
 
         // Query customers for lookup
-        const { data: customerRows } = await supabaseAdmin
-            .from('customers')
-            .select('*');
+        const { data: customerRows } = await fetchAllRows(() => supabaseAdmin.from('customers').select('*'));
 
         const customers = customerRows || [];
         const customerMap = new Map<string, any>();

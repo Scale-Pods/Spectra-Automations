@@ -1,3 +1,4 @@
+import { fetchAllRows } from '@/lib/fetch-all';
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { fetchMessages, parseRawPayload } from '@/lib/messages-data';
@@ -96,9 +97,7 @@ export async function GET(request: Request) {
         });
 
         // Also fetch customer email columns as fallback/supplement
-        const { data: customerRows } = await supabaseAdmin
-            .from('customers')
-            .select('id, created_at, eworks_created_on, email_1, email_2, email_reply, email_unsubscribed');
+        const { data: customerRows } = await fetchAllRows(() => supabaseAdmin.from('customers').select('id, created_at, eworks_created_on, email_1, email_2, email_reply, email_unsubscribed'));
 
         let totalSent = 0;
         let totalReplies = 0;
