@@ -1,5 +1,6 @@
 "use client";
 
+import { ThemeToggle } from "@/components/theme-toggle";
 import Link from "next/link";
 import React, { useState, useEffect } from "react";
 import Image from "next/image";
@@ -73,7 +74,7 @@ export default function EmailLayout({
             {/* Email Sidebar */}
             <aside className="w-64 flex-col bg-slate-100/95 backdrop-blur-xl border-r border-slate-200/90 hidden md:flex font-sans z-10 shadow-sm">
                 <div className="px-5 pt-5 pb-3 flex justify-center">
-                    <div className="relative w-full h-14 block rounded-xl bg-white p-2 border border-slate-200 shadow-sm">
+                    <div className="relative w-full h-14 block rounded-xl bg-white dark:!bg-white p-2 border border-slate-200 shadow-sm">
                         <Image
                             src="/spectra-wide-logo.png"
                             alt="Spectra Automation Logo"
@@ -160,6 +161,7 @@ export default function EmailLayout({
                 </nav>
 
                 <div className="mt-auto p-4 mb-4">
+                    <ThemeToggle className="w-full mb-2" />
                 </div>
             </aside>
 

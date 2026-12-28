@@ -535,11 +535,11 @@ export function StepEditor({ id, onClose, onChanged }: { id: string; onClose: ()
                                         </div>
                                     )}
                                     {preview?.ok && preview.preview && !isWa && (
-                                        <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2">
-                                            <div className="text-sm font-bold text-slate-900">{preview.preview.subject}</div>
-                                            {preview.preview.subject_note && <div className="text-[11px] text-slate-500">{preview.preview.subject_note}</div>}
+                                        <div className="rounded-xl border border-slate-200 bg-white dark:!bg-white p-4 space-y-2">
+                                            <div className="text-sm font-bold text-slate-900 dark:!text-slate-900">{preview.preview.subject}</div>
+                                            {preview.preview.subject_note && <div className="text-[11px] text-slate-500 dark:!text-slate-500">{preview.preview.subject_note}</div>}
                                             <div
-                                                className="text-sm text-slate-800 [&_a]:text-blue-600 [&_a]:underline"
+                                                className="text-sm text-slate-800 dark:!text-slate-800 [&_a]:text-blue-600 [&_a]:underline"
                                                 dangerouslySetInnerHTML={{ __html: sanitizeHtml(preview.preview.body_html || "") }}
                                             />
                                             <label className="flex items-center gap-2 text-[11px] text-slate-600 pt-2 border-t border-slate-100">

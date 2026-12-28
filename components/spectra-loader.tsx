@@ -30,7 +30,7 @@ export const SpectraLoader = ({ fullScreen = false, contained = false, className
                     <div className="absolute -inset-2 rounded-2xl border border-yellow-500/40 animate-pulse"></div>
 
                     {/* Logo Card */}
-                    <div className="w-64 h-24 bg-white rounded-2xl border-2 border-yellow-500/50 flex items-center justify-center shadow-[0_0_50px_rgba(234,179,8,0.3)] relative overflow-hidden group p-3">
+                    <div className="w-64 h-24 bg-white dark:!bg-white rounded-2xl border-2 border-yellow-500/50 flex items-center justify-center shadow-[0_0_50px_rgba(234,179,8,0.3)] relative overflow-hidden group p-3">
                         {/* Mirror Shimmer Effect */}
                         <div className="absolute inset-0 bg-gradient-to-r from-transparent via-black/5 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-1000 skew-x-12"></div>
 

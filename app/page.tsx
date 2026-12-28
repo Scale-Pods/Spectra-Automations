@@ -25,7 +25,7 @@ export default function LandingPage() {
             <header className="fixed top-0 w-full z-50 border-b border-[var(--glass-border)] bg-[var(--bg-app)]/50 backdrop-blur-xl">
                 <div className="container mx-auto px-6 h-16 flex items-center justify-between">
                     <div className="flex items-center gap-3">
-                        <div className="relative w-52 h-12 rounded-xl bg-white p-1.5 shadow-md flex items-center justify-center">
+                        <div className="relative w-52 h-12 rounded-xl bg-white dark:!bg-white p-1.5 shadow-md flex items-center justify-center">
                             <Image
                                 src="/spectra-wide-logo.png"
                                 alt="Spectra Automation Logo"

@@ -1,5 +1,6 @@
 "use client";
 
+import { ThemeToggle } from "@/components/theme-toggle";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
@@ -161,7 +162,7 @@ function DashboardContent({
                 <aside className="hidden w-64 flex-col bg-slate-100/95 backdrop-blur-xl border-r border-slate-200/90 md:flex font-sans z-10 shadow-sm">
                     {/* Logo Section */}
                     <div className="px-5 pt-5 pb-3 flex justify-center">
-                        <Link href="/" className="relative w-full h-14 block rounded-xl bg-white p-2 border border-slate-200 shadow-sm hover:opacity-95 transition-all">
+                        <Link href="/" className="relative w-full h-14 block rounded-xl bg-white dark:!bg-white p-2 border border-slate-200 shadow-sm hover:opacity-95 transition-all">
                             <Image
                                 src="/spectra-wide-logo.png"
                                 alt="Spectra Automation Logo"
@@ -275,6 +276,7 @@ function DashboardContent({
                                     </span>
                                 )}
                             </h1>
+                            <ThemeToggle />
                         </div>
                     </header>
 

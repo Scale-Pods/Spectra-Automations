@@ -70,7 +70,7 @@
     --chart-5: 180 70% 40%;
 }
 
-.light, .dark {
+.light {
     --bg-app:    #F8FAFC;
     --bg-layer1: rgba(255, 255, 255, 0.85);
     --bg-layer2: rgba(255, 255, 255, 0.95);
