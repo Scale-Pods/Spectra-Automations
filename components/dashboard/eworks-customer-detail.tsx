@@ -1,5 +1,6 @@
 "use client";
 
+import { FINANCE_CHECK_LABEL, jobLabel } from "@/lib/decision-rules";
 import React, { useState } from "react";
 import { EworksCustomer } from "@/lib/eworks-data";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -167,18 +168,18 @@ export function EworksCustomerDetail({ customer, open, onOpenChange }: EworksCus
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 my-4">
                     <div className="bg-slate-50/90 border border-slate-200/80 rounded-xl p-3.5">
                         <span className="text-xs text-slate-500 font-medium block">Total Invoiced</span>
-                        <span className="text-lg font-extrabold text-emerald-600">{formatCurrency(effectiveInvoiced)}</span>
+                        <span className="text-lg font-extrabold text-emerald-600">{customer.eworks_invoices_synced_at ? formatCurrency(effectiveInvoiced) : "Pending sync"}</span>
                     </div>
                     <div className="bg-slate-50/90 border border-slate-200/80 rounded-xl p-3.5">
                         <span className="text-xs text-slate-500 font-medium block">Outstanding Balance</span>
                         <span className={`text-lg font-extrabold ${effectiveBalance > 0 ? "text-amber-600" : "text-slate-700"}`}>
-                            {formatCurrency(effectiveBalance)}
+                            {customer.eworks_invoices_synced_at ? formatCurrency(effectiveBalance) : "Pending sync"}
                         </span>
                     </div>
                     <div className="bg-slate-50/90 border border-slate-200/80 rounded-xl p-3.5">
                         <span className="text-xs text-slate-500 font-medium block">Jobs (Active / Total)</span>
                         <span className="text-lg font-extrabold text-violet-700">
-                            {customer.active_job_count} active / {customer.total_job_count} total
+                            {customer.eworks_jobs_synced_at ? `${customer.active_job_count} active / ${customer.total_job_count} total` : "Pending sync"}
                         </span>
                     </div>
                     <div className="bg-slate-50/90 border border-slate-200/80 rounded-xl p-3.5">
@@ -203,13 +204,13 @@ export function EworksCustomerDetail({ customer, open, onOpenChange }: EworksCus
                             <User className="h-3.5 w-3.5 mr-1" /> Profile
                         </TabsTrigger>
                         <TabsTrigger value="jobs" className="text-xs font-semibold data-[state=active]:bg-violet-600 data-[state=active]:text-white data-[state=active]:shadow-sm rounded-lg px-3 py-1.5">
-                            <Briefcase className="h-3.5 w-3.5 mr-1" /> Jobs ({customer.total_job_count})
+                            <Briefcase className="h-3.5 w-3.5 mr-1" /> Jobs ({customer.eworks_jobs_synced_at ? customer.total_job_count : "Pending sync"})
                         </TabsTrigger>
                         <TabsTrigger value="quotes" className="text-xs font-semibold data-[state=active]:bg-violet-600 data-[state=active]:text-white data-[state=active]:shadow-sm rounded-lg px-3 py-1.5">
-                            <FileText className="h-3.5 w-3.5 mr-1" /> Quotes ({customer.total_quote_count})
+                            <FileText className="h-3.5 w-3.5 mr-1" /> Quotes ({customer.eworks_quotes_synced_at ? customer.total_quote_count : "Pending sync"})
                         </TabsTrigger>
                         <TabsTrigger value="invoices" className="text-xs font-semibold data-[state=active]:bg-violet-600 data-[state=active]:text-white data-[state=active]:shadow-sm rounded-lg px-3 py-1.5">
-                            <Receipt className="h-3.5 w-3.5 mr-1" /> Invoices ({customer.total_invoice_count})
+                            <Receipt className="h-3.5 w-3.5 mr-1" /> Invoices ({customer.eworks_invoices_synced_at ? customer.total_invoice_count : "Pending sync"})
                         </TabsTrigger>
                         <TabsTrigger value="ai_state" className="text-xs font-semibold data-[state=active]:bg-violet-600 data-[state=active]:text-white data-[state=active]:shadow-sm rounded-lg px-3 py-1.5">
                             <BrainCircuit className="h-3.5 w-3.5 mr-1 text-violet-400" /> AI State
@@ -302,15 +303,15 @@ export function EworksCustomerDetail({ customer, open, onOpenChange }: EworksCus
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                             <div className="bg-slate-50 border border-slate-200 p-3.5 rounded-xl">
                                 <span className="text-xs text-slate-500 font-medium">Total Jobs</span>
-                                <p className="text-xl font-extrabold text-slate-900">{customer.total_job_count}</p>
+                                <p className="text-xl font-extrabold text-slate-900">{customer.eworks_jobs_synced_at ? customer.total_job_count : "Pending sync"}</p>
                             </div>
                             <div className="bg-slate-50 border border-slate-200 p-3.5 rounded-xl">
                                 <span className="text-xs text-slate-500 font-medium">Active Jobs</span>
-                                <p className="text-xl font-extrabold text-amber-600">{customer.active_job_count}</p>
+                                <p className="text-xl font-extrabold text-amber-600">{customer.eworks_jobs_synced_at ? customer.active_job_count : "Pending sync"}</p>
                             </div>
                             <div className="bg-slate-50 border border-slate-200 p-3.5 rounded-xl">
                                 <span className="text-xs text-slate-500 font-medium">Completed Jobs</span>
-                                <p className="text-xl font-extrabold text-emerald-600">{customer.completed_job_count}</p>
+                                <p className="text-xl font-extrabold text-emerald-600">{customer.eworks_jobs_synced_at ? customer.completed_job_count : "Pending sync"}</p>
                             </div>
                         </div>
 
@@ -362,7 +363,10 @@ export function EworksCustomerDetail({ customer, open, onOpenChange }: EworksCus
                             <Card className="bg-white border-slate-200 text-slate-900 shadow-sm rounded-xl">
                                 <CardHeader className="pb-2">
                                     <CardTitle className="text-sm font-bold text-violet-700 flex items-center justify-between">
-                                        <span>Latest Job Details (Job #{customer.latest_job_id})</span>
+                                        <span>
+                                            Latest Job Details ({customer.latest_job_ref || `eWorks ID #${customer.latest_job_id}`})
+                                            {customer.latest_job_ref && <span className="ml-2 text-[11px] font-medium text-slate-500">eWorks ID #{customer.latest_job_id}</span>}
+                                        </span>
                                         <Badge variant="outline" className="bg-violet-50 text-violet-700 border-violet-200 font-semibold">
                                             {customer.latest_job_status_text || "Scheduled"}
                                         </Badge>
@@ -549,23 +553,34 @@ export function EworksCustomerDetail({ customer, open, onOpenChange }: EworksCus
                             <div className="bg-slate-50 border border-slate-200 p-3.5 rounded-xl">
                                 <span className="text-xs text-slate-500 font-medium block">Outstanding Balance</span>
                                 <span className={`text-xl font-extrabold ${effectiveBalance > 0 ? "text-amber-600" : "text-slate-700"}`}>
-                                    {formatCurrency(effectiveBalance)}
+                                    {customer.eworks_invoices_synced_at ? formatCurrency(effectiveBalance) : "Pending sync"}
                                 </span>
                                 <span className="text-xs text-slate-500 block mt-1 font-medium">{customer.unpaid_invoice_count} Unpaid / {customer.overdue_invoice_count} Overdue</span>
                             </div>
                         </div>
 
-                        {customer.has_overdue_invoice && (
-                            <div className="bg-red-50 border border-red-200 p-4 rounded-xl flex items-center justify-between text-red-900">
-                                <div className="flex items-center gap-3">
-                                    <AlertTriangle className="h-6 w-6 text-red-600 flex-shrink-0" />
-                                    <div>
-                                        <h4 className="font-bold text-red-950">Overdue Invoice Alert</h4>
-                                        <p className="text-xs text-red-700 font-medium">
-                                            Overdue Invoice #{customer.latest_overdue_invoice_id} with balance of {formatCurrency(customer.latest_overdue_invoice_balance_amount)}. Due date: {formatDate(customer.latest_overdue_invoice_due_date)}
-                                        </p>
-                                    </div>
+                        {(customer.has_overdue_invoice || customer.finance_check) && (
+                            <div className="bg-slate-50 border border-slate-200 p-4 rounded-xl space-y-2 text-xs text-slate-700">
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <h4 className="font-bold text-sm text-slate-900">Payment follow-up</h4>
+                                    <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${customer.finance_check === "VERIFIED" ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-amber-200 bg-amber-50 text-amber-700"}`}>
+                                        {FINANCE_CHECK_LABEL[String(customer.finance_check)] || "Not checked yet"}
+                                    </span>
                                 </div>
+                                {customer.finance_invoice_ref && (
+                                    <p>
+                                        Invoice <strong>{customer.finance_invoice_ref}</strong>: {formatCurrency(customer.finance_invoice_balance)} unpaid, due {formatDate(customer.finance_invoice_due_date)}.
+                                        {Number(customer.finance_verified_count || 0) > 1 && ` 1 of ${customer.finance_verified_count} such invoices.`}
+                                    </p>
+                                )}
+                                {customer.finance_job_id && (
+                                    <p>
+                                        Job <strong>{jobLabel(customer, customer.finance_job_id)}</strong>
+                                        {customer.finance_job_status_text ? ` (${customer.finance_job_status_text})` : ""}
+                                        {customer.finance_job_completed_date ? `, completed ${formatDate(customer.finance_job_completed_date)}` : ""}.
+                                    </p>
+                                )}
+                                {customer.finance_check !== "VERIFIED" && <p>The job link is not confirmed, so do not ask for payment on this alone.</p>}
                             </div>
                         )}
 
@@ -711,15 +726,15 @@ export function EworksCustomerDetail({ customer, open, onOpenChange }: EworksCus
                                     <div className="grid grid-cols-3 gap-3 text-xs">
                                         <div className="bg-white p-2.5 rounded-lg border border-slate-200">
                                             <span className="text-slate-500 block">Active Task ID</span>
-                                            <span className="font-bold text-violet-700">#{customer.latest_job_id ? customer.latest_job_id + 100 : 49201}</span>
+                                            <span className="font-bold text-violet-700">—</span>
                                         </div>
                                         <div className="bg-white p-2.5 rounded-lg border border-slate-200">
                                             <span className="text-slate-500 block">Active Quote ID</span>
-                                            <span className="font-bold text-emerald-700">{customer.latest_quote_id ? `#${customer.latest_quote_id}` : "#10492"}</span>
+                                            <span className="font-bold text-emerald-700">{customer.latest_quote_id ? `#${customer.latest_quote_id}` : "—"}</span>
                                         </div>
                                         <div className="bg-white p-2.5 rounded-lg border border-slate-200">
                                             <span className="text-slate-500 block">Active Job ID</span>
-                                            <span className="font-bold text-indigo-700">{customer.latest_job_id ? `#${customer.latest_job_id}` : "#84920"}</span>
+                                            <span className="font-bold text-indigo-700">{customer.latest_job_id ? customer.latest_job_ref || `eWorks ID #${customer.latest_job_id}` : "—"}</span>
                                         </div>
                                     </div>
                                 </div>

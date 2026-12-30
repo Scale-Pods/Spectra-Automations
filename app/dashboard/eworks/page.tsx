@@ -51,15 +51,14 @@ import { format, subDays } from "date-fns";
 import { DateRange } from "react-day-picker";
 import { DateRangePicker } from "@/components/ui/date-range-picker";
 import { getCachedData, setCachedData } from "@/lib/cache-utils";
-import { Contactability } from "@/components/dashboard/contactability";
+import { Contactability, ContactBadge, ContactView, CONTACT_TABS } from "@/components/dashboard/contactability";
 
 export default function EworksDashboardPage() {
     const [searchTerm, setSearchTerm] = useState("");
     const [filterCategory, setFilterCategory] = useState<"all" | "active_jobs" | "pending_quotes" | "unpaid_invoices" | "amc" | "retention_ready">("all");
-    const [dateRange, setDateRange] = useState<DateRange | undefined>({
-        from: subDays(new Date(), 7),
-        to: new Date(),
-    });
+    // No date filter unless one is chosen, so the list holds every eWorks customer.
+    const [dateRange, setDateRange] = useState<DateRange | undefined>(undefined);
+    const [contactView, setContactView] = useState<ContactView>("all");
     const [selectedCustomer, setSelectedCustomer] = useState<EworksCustomer | null>(null);
     const [isDetailOpen, setIsDetailOpen] = useState(false);
 
@@ -67,7 +66,7 @@ export default function EworksDashboardPage() {
     const [currentPage, setCurrentPage] = useState(1);
     const [itemsPerPage, setItemsPerPage] = useState(5);
 
-    const initialCacheKey = `eworks-data:1:5::all:${subDays(new Date(), 7).toISOString().slice(0, 10)}:${new Date().toISOString().slice(0, 10)}`;
+    const initialCacheKey = `eworks-data:1:5::all:all:undefined:undefined`;
     const cachedInitial = getCachedData<any>(initialCacheKey);
 
     // Real API Data State
@@ -115,7 +114,7 @@ export default function EworksDashboardPage() {
     // Reset page to 1 whenever search query, category filter, or date range changes
     useEffect(() => {
         setCurrentPage(1);
-    }, [searchTerm, filterCategory, dateRange]);
+    }, [searchTerm, filterCategory, contactView, dateRange]);
 
     // Fetch Live Real Data from /api/eworks/customers
     const fetchEworksData = useCallback(async (showFullLoader = true) => {
@@ -127,7 +126,8 @@ export default function EworksDashboardPage() {
                 page: String(currentPage),
                 limit: String(itemsPerPage),
                 search: searchTerm.trim(),
-                category: filterCategory
+                category: filterCategory,
+                contact: contactView
             });
 
             if (dateRange?.from) {
@@ -150,7 +150,7 @@ export default function EworksDashboardPage() {
             if (data.metrics) setMetrics(data.metrics);
             if (data.filterCounts) setFilterCounts(data.filterCounts);
 
-            const cacheKey = `eworks-data:${currentPage}:${itemsPerPage}:${searchTerm}:${filterCategory}:${dateRange?.from?.toISOString().slice(0, 10)}:${dateRange?.to?.toISOString().slice(0, 10)}`;
+            const cacheKey = `eworks-data:${currentPage}:${itemsPerPage}:${searchTerm}:${filterCategory}:${contactView}:${dateRange?.from?.toISOString().slice(0, 10)}:${dateRange?.to?.toISOString().slice(0, 10)}`;
             setCachedData(cacheKey, data);
         } catch (err) {
             console.error('Error fetching live eWorks data:', err);
@@ -160,7 +160,7 @@ export default function EworksDashboardPage() {
             setLoading(false);
             setIsRefreshing(false);
         }
-    }, [currentPage, itemsPerPage, searchTerm, filterCategory, dateRange]);
+    }, [currentPage, itemsPerPage, searchTerm, filterCategory, contactView, dateRange]);
 
     useEffect(() => {
         fetchEworksData(currentPage === 1 && customers.length === 0);
@@ -215,13 +215,20 @@ export default function EworksDashboardPage() {
                     </p>
                 </div>
                 <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
-                    <DateRangePicker
-                        value={dateRange}
-                        onUpdate={({ range }) => {
-                            setDateRange(range);
-                            setCurrentPage(1);
-                        }}
-                    />
+                    {dateRange ? (
+                        <>
+                            <DateRangePicker
+                                value={dateRange}
+                                onUpdate={({ range }) => {
+                                    setDateRange(range);
+                                    setCurrentPage(1);
+                                }}
+                            />
+                            <button type="button" onClick={() => setDateRange(undefined)} className="rounded-xl border border-slate-200 bg-white px-3 h-10 text-xs font-semibold text-slate-700 hover:bg-slate-50">All dates</button>
+                        </>
+                    ) : (
+                        <button type="button" onClick={() => setDateRange({ from: subDays(new Date(), 7), to: new Date() })} className="rounded-xl border border-slate-200 bg-white px-4 h-10 text-xs font-semibold text-slate-700 hover:bg-slate-50">Showing all dates · Filter by date</button>
+                    )}
                     <Button
                         variant="outline"
                         onClick={() => fetchEworksData(false)}
@@ -556,7 +563,7 @@ export default function EworksDashboardPage() {
             </div>
 
             {/* Who can be messaged */}
-            <Contactability />
+            <Contactability view={contactView} onViewChange={setContactView} />
 
             {/* Main eWorks Customer Directory Table Section */}
             <Card className="bg-white/90 backdrop-blur-xl border border-slate-200/80 shadow-md text-slate-900 rounded-2xl overflow-hidden">
@@ -565,7 +572,7 @@ export default function EworksDashboardPage() {
                         <div>
                             <CardTitle className="text-lg font-bold text-slate-900 flex items-center gap-2">
                                 <Users className="h-5 w-5 text-violet-600" />
-                                eWorks Customer Records ({pagination.total}{filterCategory !== 'all' || searchTerm ? ` of ${metrics.totalCustomers}` : ''})
+                                eWorks Customer Records ({pagination.total}{filterCategory !== 'all' || contactView !== 'all' || searchTerm ? ` of ${metrics.totalCustomers}` : ''})
                             </CardTitle>
                             <CardDescription className="text-slate-500 text-xs mt-0.5">
                                 Live records queried from Supabase `public.customers` database table. Click any row for full schema detail.
@@ -582,6 +589,19 @@ export default function EworksDashboardPage() {
                                 className="pl-9 bg-white border-slate-200 text-slate-900 placeholder:text-slate-400 text-xs h-9 rounded-xl focus-visible:ring-violet-500"
                             />
                         </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 flex-wrap mt-4">
+                        {CONTACT_TABS.map(([key, label]) => (
+                            <button
+                                key={key}
+                                type="button"
+                                onClick={() => setContactView(key)}
+                                className={`text-xs h-7 rounded-full border px-3.5 font-semibold ${contactView === key ? "border-violet-600 bg-violet-600 text-white" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"}`}
+                            >
+                                {label}
+                            </button>
+                        ))}
                     </div>
 
                     {/* Filter Pills with Exact Real-time Supabase Database Counts */}
@@ -685,6 +705,7 @@ export default function EworksDashboardPage() {
                                                     <Badge variant="outline" className="bg-slate-100 text-slate-600 border-slate-200 text-[10px] font-medium">
                                                         ID #{customer.eworks_customer_id}
                                                     </Badge>
+                                                    <ContactBadge c={customer} />
                                                     {customer.has_amc && (
                                                         <Badge className="bg-emerald-50 text-emerald-700 border-emerald-200 text-[10px] font-medium">
                                                             AMC
@@ -701,7 +722,9 @@ export default function EworksDashboardPage() {
 
                                             <td className="p-4">
                                                 <div className="font-semibold text-slate-900">
-                                                    {Number(customer.active_job_count || 0) > 0 ? (
+                                                    {!customer.eworks_jobs_synced_at ? (
+                                                        <span className="text-slate-500">Pending sync</span>
+                                                    ) : Number(customer.active_job_count || 0) > 0 ? (
                                                         <span className="text-amber-600 flex items-center gap-1 font-bold">
                                                             <Clock className="h-3 w-3" /> {customer.active_job_count} Active
                                                         </span>
@@ -723,7 +746,7 @@ export default function EworksDashboardPage() {
                                                     )}
                                                 </div>
                                                 <div className="text-slate-700 text-[11px] mt-0.5 font-medium">
-                                                    {formatCurrency(customer.latest_quote_total)}
+                                                    {customer.eworks_quotes_synced_at ? formatCurrency(customer.latest_quote_total) : "Pending sync"}
                                                 </div>
                                                 {customer.has_pending_quote && (
                                                     <Badge className="bg-indigo-50 text-indigo-700 border-indigo-200 text-[10px] mt-1 font-medium">
@@ -734,10 +757,10 @@ export default function EworksDashboardPage() {
 
                                             <td className="p-4">
                                                 <div className="font-bold text-emerald-600">
-                                                    {formatCurrency(customer.total_invoiced_value)}
+                                                    {customer.eworks_invoices_synced_at ? formatCurrency(customer.total_invoiced_value) : "Pending sync"}
                                                 </div>
                                                 <div className="text-[11px] mt-0.5">
-                                                    {Number(customer.total_outstanding_balance || 0) > 0 ? (
+                                                    {!customer.eworks_invoices_synced_at ? null : Number(customer.total_outstanding_balance || 0) > 0 ? (
                                                         <span className="text-amber-600 font-bold">
                                                             Balance: {formatCurrency(customer.total_outstanding_balance)}
                                                         </span>

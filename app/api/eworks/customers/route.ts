@@ -12,11 +12,12 @@ export async function GET(request: NextRequest) {
         const limit = Math.max(1, parseInt(searchParams.get('limit') || '5', 10));
         const search = (searchParams.get('search') || '').trim().toLowerCase();
         const category = searchParams.get('category') || 'all';
+        const contact = searchParams.get('contact') || 'all';
 
         const fromParam = searchParams.get('from') || searchParams.get('start_date');
         const toParam = searchParams.get('to') || searchParams.get('end_date');
 
-        const cacheKey = `eworks-api:${page}:${limit}:${search}:${category}:${fromParam || 'none'}:${toParam || 'none'}`;
+        const cacheKey = `eworks-api:${page}:${limit}:${search}:${category}:${contact}:${fromParam || 'none'}:${toParam || 'none'}`;
         const cached = getCachedData<any>(cacheKey);
         if (cached) {
             return NextResponse.json(cached, {
@@ -34,7 +35,7 @@ export async function GET(request: NextRequest) {
         if (toDate) toDate.setHours(23, 59, 59, 999);
 
         // 1. Fetch all customer records from Supabase public.customers table
-        const { data: allCustomers, error } = await fetchAllRows(() => supabaseAdmin.from('customers').select('*').order('eworks_last_updated_on', { ascending: false, nullsFirst: false }));
+        const { data: allCustomers, error } = await fetchAllRows(() => supabaseAdmin.from('customers').select('*').not('eworks_customer_id', 'is', null).order('eworks_last_updated_on', { ascending: false, nullsFirst: false }));
 
         // Never fall back to built-in sample customers: staff could act on made-up people.
         if (error) {
@@ -219,6 +220,9 @@ export async function GET(request: NextRequest) {
 
         // 4. Apply Filters (search & category)
         const filteredCustomers = customers.filter(c => {
+            if (contact === 'contactable' && c.is_reachable !== true) return false;
+            if (contact === 'not' && c.is_reachable !== false) return false;
+
             // Search filter
             if (search) {
                 const fullName = String(c.full_name || '').toLowerCase();

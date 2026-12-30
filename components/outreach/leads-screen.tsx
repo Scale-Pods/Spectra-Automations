@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { RefreshCw, Search } from "lucide-react";
 import { Banner, Btn, Chip, Skeleton, SafeBoundary, inputCls } from "@/components/outreach/ui";
 import { WhyCell } from "@/components/outreach/why-card";
+import { Contactability } from "@/components/dashboard/contactability";
 import { LeadDrawer } from "@/components/outreach/lead-drawer";
 import { LeadActionDialog, SequenceSwitchDialog } from "@/components/outreach/lead-actions";
 import { StepEditor } from "@/components/outreach/step-editor";
@@ -42,6 +43,7 @@ export function LeadsScreen() {
     const [fail, setFail] = useState<ApiFail | null>(null);
     const [loading, setLoading] = useState(true);
     const [mode, setMode] = useState<"sequence" | "campaign">("sequence");
+    const [showMissing, setShowMissing] = useState(false);
     const [selected, setSelected] = useState<string | null>(null);
 
     const [statusFilter, setStatusFilter] = useState<string | null>(null);
@@ -146,11 +148,14 @@ export function LeadsScreen() {
     return (
         <div className="space-y-4">
             <div className="flex flex-wrap items-center gap-2">
-                <Chip tone={mode === "sequence" ? "violet" : "slate"} active={mode === "sequence"} onClick={() => switchMode("sequence")}>By sequence</Chip>
-                <Chip tone={mode === "campaign" ? "violet" : "slate"} active={mode === "campaign"} onClick={() => switchMode("campaign")}>By Instantly campaign</Chip>
+                <Chip tone={!showMissing && mode === "sequence" ? "violet" : "slate"} active={!showMissing && mode === "sequence"} onClick={() => { setShowMissing(false); switchMode("sequence"); }}>By sequence</Chip>
+                <Chip tone={!showMissing && mode === "campaign" ? "violet" : "slate"} active={!showMissing && mode === "campaign"} onClick={() => { setShowMissing(false); switchMode("campaign"); }}>By Instantly campaign</Chip>
+                <Chip tone={showMissing ? "violet" : "slate"} active={showMissing} onClick={() => setShowMissing(true)}>Not contactable (Missing Info)</Chip>
                 <Btn className="ml-auto" onClick={refreshAll}><RefreshCw className="h-3.5 w-3.5" />Refresh</Btn>
             </div>
 
+            {showMissing ? <Contactability readOnlyMissing /> : (
+            <>
             <div className="flex flex-wrap gap-2">
                 {mode === "sequence"
                     ? sequences.map((s) => {
@@ -344,6 +349,8 @@ export function LeadsScreen() {
                         </div>
                     )}
                 </div>
+            )}
+            </>
             )}
 
             {viewLead && <LeadDrawer customerId={viewLead} statusTexts={statusTexts} onClose={() => setViewLead(null)} onChanged={refreshAll} />}

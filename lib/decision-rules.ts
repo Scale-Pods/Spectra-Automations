@@ -6,8 +6,10 @@
 
 export const DECISION_FACT_COLUMNS = [
     'is_opted_out', 'email', 'phone_e164',
-    'active_job_count', 'latest_job_id', 'latest_job_status_text', 'latest_job_updated_on',
+    'active_job_count', 'latest_job_id', 'latest_job_ref', 'latest_job_status_text', 'latest_job_updated_on',
     'has_overdue_invoice', 'overdue_invoice_count', 'latest_overdue_invoice_id', 'latest_overdue_invoice_balance_amount', 'latest_overdue_invoice_due_date',
+    'finance_check', 'finance_invoice_ref', 'finance_invoice_balance', 'finance_invoice_due_date', 'finance_verified_count',
+    'finance_job_id', 'finance_job_status_text', 'finance_job_completed_date',
     'total_outstanding_balance', 'eworks_invoices_synced_at', 'has_ac_service_history',
     'has_pending_quote', 'pending_quote_count', 'latest_pending_quote_id', 'latest_pending_quote_total', 'latest_pending_quote_date', 'latest_pending_quote_expiry_date',
     'has_amc', 'amc_status', 'amc_expiry_date', 'amc_source_job_id', 'has_amc_quote', 'latest_amc_quote_id', 'latest_amc_quote_date', 'latest_amc_quote_status',
@@ -61,11 +63,22 @@ export function daysSinceLastService(f: Facts, now: Date): number | null {
 const isAcCustomer = (f: Facts) =>
     f.has_ac_service_history === true || String(f.latest_quoted_service_category || '').trim().toUpperCase() === 'AC';
 
-/** "AED 1,200, due 3 Nov 2026" for the latest overdue invoice, or '' when not known. */
+/** The job reference staff know ("SW/6177"); the eWorks internal id only while the reference is missing. */
+export function jobLabel(f: Facts, id: any = f.latest_job_id): string {
+    return has(f.latest_job_ref) && String(id) === String(f.latest_job_id) ? String(f.latest_job_ref) : `eWorks ID #${id ?? '?'}`;
+}
+
+export const FINANCE_CHECK_LABEL: Record<string, string> = {
+    VERIFIED: 'Verified against a completed job',
+    JOB_NOT_COMPLETED: 'Job not completed yet',
+    JOB_NOT_FOUND: 'Job not found',
+    NO_JOB_ON_INVOICE: 'No job on the invoice',
+};
+
+/** "AED 1,200, due 3 Nov 2026" for the verified invoice, or '' when it is not verified. */
 export function overdueSummary(f: Facts): string {
-    if (num(f.latest_overdue_invoice_balance_amount) === null) return '';
-    const due = when(f.latest_overdue_invoice_due_date);
-    return `${aed(f.latest_overdue_invoice_balance_amount)}${due ? `, due ${dateText(f.latest_overdue_invoice_due_date)}` : ''}`;
+    if (f.finance_check !== 'VERIFIED' || num(f.finance_invoice_balance) === null) return '';
+    return `${aed(f.finance_invoice_balance)}${when(f.finance_invoice_due_date) ? `, due ${dateText(f.finance_invoice_due_date)}` : ''}`;
 }
 
 const unknown = (needs: string): RuleCheck => ({ met: null, needs, proof: 'The data needed to check this is not available.' });
@@ -99,7 +112,7 @@ export const DECISION_RULES: Record<string, RuleDef> = {
                 met,
                 needs,
                 proof: has(f.latest_job_id)
-                    ? `Job #${f.latest_job_id}${has(f.latest_job_status_text) ? ` (${f.latest_job_status_text})` : ''}, updated ${age ?? '?'} days ago${age !== null ? (age < 90 ? ' (under 90)' : ' (over 90, so it is ignored)') : ''}.`
+                    ? `Job ${jobLabel(f)}${has(f.latest_job_status_text) ? ` (${f.latest_job_status_text})` : ''}, updated ${age ?? '?'} days ago${age !== null ? (age < 90 ? ' (under 90)' : ' (over 90, so it is ignored)') : ''}.`
                     : 'No active job.',
             };
         },
@@ -109,22 +122,22 @@ export const DECISION_RULES: Record<string, RuleDef> = {
         extra: (f) => {
             const synced = when(f.eworks_invoices_synced_at);
             return [
+                ['Payment check', FINANCE_CHECK_LABEL[String(f.finance_check)] || 'Not checked yet'],
                 ['Total owed', num(f.total_outstanding_balance) === null ? 'not available' : aed(f.total_outstanding_balance)],
                 ['Last checked in eWorks', synced ? synced.toLocaleString([], { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'not available'],
             ];
         },
         check: (f) => {
-            const needs = 'An invoice still Issued or Part Paid in eWorks, past its due date, with at least AED 50 left to pay.';
-            if (!('has_overdue_invoice' in f)) return unknown(needs);
-            const bal = num(f.latest_overdue_invoice_balance_amount);
-            const met = f.has_overdue_invoice === true && bal !== null && bal >= 50;
-            return {
-                met,
-                needs,
-                proof: f.has_overdue_invoice
-                    ? `${num(f.overdue_invoice_count) ?? 1} overdue invoice(s). Latest #${f.latest_overdue_invoice_id ?? '?'}, balance ${aed(bal)}${bal !== null ? (bal >= 50 ? ' (at least AED 50)' : ' (under AED 50)') : ''}, due ${dateText(f.latest_overdue_invoice_due_date)}.`
-                    : 'No overdue invoice.',
-            };
+            const needs = 'An overdue invoice of at least AED 50, confirmed against a completed job.';
+            if (!('finance_check' in f)) return unknown(needs);
+            const verified = f.finance_check === 'VERIFIED';
+            const bal = num(f.finance_invoice_balance);
+            const parts: string[] = [];
+            if (has(f.finance_invoice_ref)) parts.push(`Invoice ${f.finance_invoice_ref}: ${bal === null ? 'balance not available' : `${aed(bal)} unpaid`}, due ${dateText(f.finance_invoice_due_date)}.`);
+            if (has(f.finance_job_id)) parts.push(`Job ${jobLabel(f, f.finance_job_id)}${has(f.finance_job_status_text) ? ` (${f.finance_job_status_text})` : ''}${when(f.finance_job_completed_date) ? `, completed ${dateText(f.finance_job_completed_date)}` : ''}.`);
+            if (verified && (num(f.finance_verified_count) ?? 0) > 1) parts.push(`1 of ${f.finance_verified_count} such invoices.`);
+            if (!verified) parts.push('The job link is not confirmed.');
+            return { met: verified ? bal !== null && bal >= 50 : null, needs, proof: parts.join(' ') };
         },
     },
     OPP_PENDING_QUOTE: {
@@ -151,7 +164,7 @@ export const DECISION_RULES: Record<string, RuleDef> = {
             if (!('has_amc' in f) && !('has_amc_quote' in f)) return unknown(needs);
             const met = f.has_amc === true || f.has_amc_quote === true;
             const parts: string[] = [];
-            if (f.has_amc) parts.push(`AMC ${has(f.amc_status) ? `(${f.amc_status}) ` : ''}expires ${dateText(f.amc_expiry_date)}${has(f.amc_source_job_id) ? `, job #${f.amc_source_job_id}` : ''}`);
+            if (f.has_amc) parts.push(`AMC ${has(f.amc_status) ? `(${f.amc_status}) ` : ''}expires ${dateText(f.amc_expiry_date)}${has(f.amc_source_job_id) ? `, job ${jobLabel(f, f.amc_source_job_id)}` : ''}`);
             if (f.has_amc_quote) parts.push(`AMC quote #${f.latest_amc_quote_id ?? '?'}${has(f.latest_amc_quote_status) ? ` (${f.latest_amc_quote_status})` : ''}, ${dateText(f.latest_amc_quote_date)}`);
             return { met, needs, proof: parts.length ? `${parts.join('; ')}.` : 'No AMC and no AMC quote.' };
         },
@@ -228,7 +241,7 @@ export function describeSignal(s: any): string {
     const type = String(s.signal_type || s.type || s.name || '');
     if (type === 'stale_active_job_warning') {
         const age = num(s.age_days);
-        return `Open job #${s.jobId ?? s.job_id ?? '?'} is ${age !== null ? `${age.toLocaleString('en-US')} days old` : 'very old'}. It is stale, so it is ignored for the active-job check (it only counts when under 90 days old).`;
+        return `Open job (eWorks ID #${s.jobId ?? s.job_id ?? '?'}) is ${age !== null ? `${age.toLocaleString('en-US')} days old` : 'very old'}. It is stale, so it is ignored for the active-job check (it only counts when under 90 days old).`;
     }
     const rest = Object.entries(s).filter(([k]) => !['signal_type', 'type', 'name'].includes(k)).map(([k, v]) => `${k.replace(/_/g, ' ')}: ${typeof v === 'object' ? JSON.stringify(v) : v}`);
     const head = type ? type.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()) : 'Signal';

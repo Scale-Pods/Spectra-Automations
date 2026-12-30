@@ -116,6 +116,7 @@ export default function MasterDashboard() {
     const displayReplyRate = masterMetrics?.overallReplyRate ?? (displayEmailUniqueLeads + (masterMetrics?.totalWaUniqueLeadsCount || 0) > 0 
         ? ((displayReplies / (displayEmailUniqueLeads + (masterMetrics?.totalWaUniqueLeadsCount || 0))) * 100).toFixed(1) 
         : "0.0");
+    const leadContact = masterMetrics?.leadContact;
 
     const displayEworksInvoiced = masterMetrics?.eworksInvoiced ?? 0;
     const displayEworksActiveJobs = masterMetrics?.eworksActiveJobs ?? 0;
@@ -186,6 +187,16 @@ export default function MasterDashboard() {
                         bg="bg-blue-50 text-blue-600 border-blue-100"
                         border="border-blue-200/80"
                         info="Total leads acquired and active during the selected date range."
+                        footer={leadContact && (
+                            <div className="mt-2 space-y-1 text-[11px] font-semibold">
+                                <div className="text-emerald-700">Contactable: {leadContact.contactable.toLocaleString()}</div>
+                                <div className="text-rose-700">Not contactable (no phone or email): {leadContact.notContactable.toLocaleString()}</div>
+                                <div className="flex flex-wrap gap-1">
+                                    <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] text-amber-700">Missing phone: {leadContact.missingPhone.toLocaleString()}</span>
+                                    <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] text-amber-700">Missing email: {leadContact.missingEmail.toLocaleString()}</span>
+                                </div>
+                            </div>
+                        )}
                     />
                 </div>
                 <div className="animate-fade-in-up stagger-2">
@@ -226,7 +237,7 @@ export default function MasterDashboard() {
                         bg="bg-indigo-50 text-indigo-600 border-indigo-100"
                         border="border-indigo-200/80"
                         onClick={() => setIsRepliesModalOpen(true)}
-                        info={`Total unique leads who replied across channels: ${displayReplies.toLocaleString()} | Reply rate: ${displayReplyRate}%`}
+                        info={`Total unique leads who replied across channels: ${displayReplies.toLocaleString()} | Reply rate: ${displayReplyRate}% (${(masterMetrics?.contactedReplied ?? 0).toLocaleString()} of ${(masterMetrics?.totalUniqueLeadsContacted ?? 0).toLocaleString()} contacted leads replied)`}
                         action={<Button
                             variant="ghost"
                             size="icon"
@@ -272,6 +283,19 @@ export default function MasterDashboard() {
                             <FileText className="h-3.5 w-3.5 text-indigo-600" />
                             {loading ? "..." : `${displayEworksPendingQuotes.toLocaleString()}`} Pending Quotes
                         </span>
+                        {[
+                            ["Customers", masterMetrics?.eworksCustomers],
+                            ["Completed Jobs", masterMetrics?.eworksCompletedJobs],
+                            ["Overdue Invoices", masterMetrics?.eworksOverdueInvoices],
+                        ].map(([label, value]) => (
+                            <span key={label as string} className="font-bold text-slate-700 bg-slate-50 px-2.5 py-1 rounded-lg border border-slate-200">
+                                {loading ? "..." : Number(value ?? 0).toLocaleString()} {label}
+                            </span>
+                        ))}
+                        <span className="font-bold text-amber-700 bg-amber-50 px-2.5 py-1 rounded-lg border border-amber-200">
+                            {loading ? "..." : `AED ${(masterMetrics?.eworksOutstanding ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} Outstanding
+                        </span>
+                        <span className="text-slate-500">All eWorks customers, all dates</span>
                     </div>
                 </div>
 
@@ -518,7 +542,7 @@ export default function MasterDashboard() {
     );
 }
 
-function MetricCard({ title, value, change, isUp, icon, color, bg, border, onClick, action, info }: {
+function MetricCard({ title, value, change, isUp, icon, color, bg, border, onClick, action, info, footer }: {
     title: string;
     value: string;
     change?: string;
@@ -530,6 +554,7 @@ function MetricCard({ title, value, change, isUp, icon, color, bg, border, onCli
     onClick?: () => void;
     action?: React.ReactNode;
     info?: string;
+    footer?: React.ReactNode;
 }) {
     return (
         <Card
@@ -587,6 +612,7 @@ function MetricCard({ title, value, change, isUp, icon, color, bg, border, onCli
                         <ChevronRight className="h-4 w-4 text-slate-300 group-hover:text-violet-600 group-hover:translate-x-0.5 transition-all" />
                     )}
                 </div>
+                {footer}
             </CardContent>
         </Card>
     );

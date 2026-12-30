@@ -1,3 +1,4 @@
+import { MESSAGE_LITE_COLUMNS, MessageLite, replyStats } from '@/lib/reply-stats';
 import { fetchAllRows } from '@/lib/fetch-all';
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
@@ -32,35 +33,20 @@ export async function GET(request: Request) {
                 p_to: toDate.toISOString()
             });
             if (!rpcError && rpcData && typeof rpcData === 'object' && ('totalEmailSent' in rpcData || 'totalSent' in rpcData)) {
-                const rpcReplies = Number(rpcData.totalLeadReplies || rpcData.totalReplies || 0);
-                let rpcUnique = Number(rpcData.totalUniqueLeadContacted || rpcData.uniqueLeadsContacted || 0);
-                
-                // If RPC computed only outbound-only unique leads, normalize to true distinct prospects
-                if (rpcUnique < rpcReplies) {
-                    const { data: distinctMsgs } = await supabaseAdmin
+                // Count the rate from the messages themselves, per contacted person.
+                const { data: rangeMessages, error: readError } = await fetchAllRows<MessageLite>(() =>
+                    supabaseAdmin
                         .from('messages')
-                        .select('sender_address, recipient_address, direction, status')
+                        .select(MESSAGE_LITE_COLUMNS)
                         .ilike('channel', 'EMAIL')
                         .gte('sent_or_received_at', fromDate.toISOString())
-                        .lte('sent_or_received_at', toDate.toISOString());
-
-                    const distinctSet = new Set<string>();
-                    (distinctMsgs || []).forEach((m: any) => {
-                        const isRep = (m.direction || '').toUpperCase() === 'INBOUND' || (m.status || '').toLowerCase().includes('reply');
-                        const addr = isRep ? m.sender_address : m.recipient_address;
-                        if (addr && String(addr).trim()) distinctSet.add(String(addr).trim().toLowerCase());
-                    });
-                    if (distinctSet.size > 0) {
-                        rpcUnique = distinctSet.size;
-                    } else {
-                        rpcUnique = rpcReplies;
-                    }
-                }
-
-                const finalReplies = Math.min(rpcReplies, rpcUnique);
-                const sanitizedReplyRate = rpcUnique > 0
-                    ? Math.min(100, (finalReplies / rpcUnique) * 100).toFixed(1)
-                    : "0.0";
+                        .lte('sent_or_received_at', toDate.toISOString())
+                );
+                if (readError) throw readError;
+                const stats = replyStats(rangeMessages || []);
+                const rpcUnique = stats.contacted;
+                const finalReplies = stats.contactedWhoReplied;
+                const sanitizedReplyRate = stats.rate;
 
                 const sanitizedPayload = {
                     ...rpcData,

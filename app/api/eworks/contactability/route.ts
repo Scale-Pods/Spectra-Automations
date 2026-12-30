@@ -12,7 +12,7 @@ export async function GET() {
     const { data, error } = await fetchAllRows(() =>
         supabaseAdmin
             .from('customers')
-            .select('id, eworks_customer_id, full_name, customer_name, city, email, phone_e164, mobile_raw, telephone_raw, total_job_count, total_invoiced_value, is_reachable, has_email, has_phone')
+            .select('id, eworks_customer_id, full_name, customer_name, city, email, phone_e164, mobile_raw, telephone_raw, total_job_count, total_invoiced_value, is_reachable, has_email, has_phone, eworks_jobs_synced_at, eworks_invoices_synced_at')
             .not('eworks_customer_id', 'is', null)
             .order('total_invoiced_value', { ascending: false, nullsFirst: false })
     );

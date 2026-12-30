@@ -35,6 +35,19 @@ export interface EworksCustomer {
     completed_job_count: number;
     active_job_count: number;
     latest_job_id: number | null;
+    latest_job_ref?: string | null;
+    eworks_jobs_synced_at?: string | null;
+    eworks_quotes_synced_at?: string | null;
+    eworks_invoices_synced_at?: string | null;
+    finance_check?: string | null;
+    finance_invoice_ref?: string | null;
+    finance_invoice_id?: number | null;
+    finance_invoice_balance?: number | null;
+    finance_invoice_due_date?: string | null;
+    finance_verified_count?: number | null;
+    finance_job_id?: number | null;
+    finance_job_status_text?: string | null;
+    finance_job_completed_date?: string | null;
     latest_job_type_id: number | null;
     latest_job_status: number | null;
     latest_job_status_text: string | null;
@@ -56,7 +69,6 @@ export interface EworksCustomer {
         amount: number;
         scheduled_date: string;
     }>;
-    eworks_jobs_synced_at: string | null;
     jobs_sync_error: string | null;
     jobs_sync_error_count: number;
     jobs_sync_attempted_at: string | null;
@@ -90,7 +102,6 @@ export interface EworksCustomer {
     latest_amc_quote_status: number | null;
     latest_amc_quote_date: string | null;
     latest_quoted_service_category: string | null;
-    eworks_quotes_synced_at: string | null;
     quotes_sync_claimed_at: string | null;
     quotes_sync_claimed_by: string | null;
     quotes_sync_error: string | null;
@@ -129,7 +140,6 @@ export interface EworksCustomer {
     latest_paid_invoice_id: number | null;
     latest_paid_invoice_date: string | null;
     latest_paid_invoice_total: number | null;
-    eworks_invoices_synced_at: string | null;
     invoices_sync_claimed_at: string | null;
     invoices_sync_claimed_by: string | null;
     invoices_sync_error: string | null;

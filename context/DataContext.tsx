@@ -7,6 +7,12 @@ import { useRouter } from 'next/navigation';
 import { logout } from '@/app/actions/auth';
 
 export interface MasterMetrics {
+    eworksCustomers?: number;
+    eworksOutstanding?: number;
+    eworksCompletedJobs?: number;
+    eworksOverdueInvoices?: number;
+    contactedReplied?: number;
+    leadContact?: { contactable: number; notContactable: number; missingPhone: number; missingEmail: number };
     totalLeads: number;
     oldestLeadDate: string | null;
     totalWaReachouts: number;
