@@ -51,6 +51,7 @@ import { format, subDays } from "date-fns";
 import { DateRange } from "react-day-picker";
 import { DateRangePicker } from "@/components/ui/date-range-picker";
 import { getCachedData, setCachedData } from "@/lib/cache-utils";
+import { PeriodSummary } from "@/components/dashboard/eworks-period-summary";
 import { Contactability, ContactBadge, ContactView, CONTACT_TABS } from "@/components/dashboard/contactability";
 
 export default function EworksDashboardPage() {
@@ -59,6 +60,8 @@ export default function EworksDashboardPage() {
     // No date filter unless one is chosen, so the list holds every eWorks customer.
     const [dateRange, setDateRange] = useState<DateRange | undefined>(undefined);
     const [contactView, setContactView] = useState<ContactView>("all");
+    const [jobBasis, setJobBasis] = useState<"completed" | "created">("completed");
+    const [sync, setSync] = useState<{ jobs: number; quotes: number; invoices: number; total: number } | null>(null);
     const [selectedCustomer, setSelectedCustomer] = useState<EworksCustomer | null>(null);
     const [isDetailOpen, setIsDetailOpen] = useState(false);
 
@@ -114,7 +117,7 @@ export default function EworksDashboardPage() {
     // Reset page to 1 whenever search query, category filter, or date range changes
     useEffect(() => {
         setCurrentPage(1);
-    }, [searchTerm, filterCategory, contactView, dateRange]);
+    }, [searchTerm, filterCategory, contactView, dateRange, jobBasis]);
 
     // Fetch Live Real Data from /api/eworks/customers
     const fetchEworksData = useCallback(async (showFullLoader = true) => {
@@ -131,10 +134,9 @@ export default function EworksDashboardPage() {
             });
 
             if (dateRange?.from) {
-                query.set('from', dateRange.from.toISOString());
-            }
-            if (dateRange?.to) {
-                query.set('to', dateRange.to.toISOString());
+                query.set('from_date', format(dateRange.from, 'yyyy-MM-dd'));
+                query.set('to_date', format(dateRange.to || dateRange.from, 'yyyy-MM-dd'));
+                query.set('job_date', jobBasis);
             }
 
             const res = await fetch(`/api/eworks/customers?${query.toString()}`);
@@ -149,8 +151,9 @@ export default function EworksDashboardPage() {
             if (data.pagination) setPagination(data.pagination);
             if (data.metrics) setMetrics(data.metrics);
             if (data.filterCounts) setFilterCounts(data.filterCounts);
+            setSync(data.sync || null);
 
-            const cacheKey = `eworks-data:${currentPage}:${itemsPerPage}:${searchTerm}:${filterCategory}:${contactView}:${dateRange?.from?.toISOString().slice(0, 10)}:${dateRange?.to?.toISOString().slice(0, 10)}`;
+            const cacheKey = `eworks-data:${currentPage}:${itemsPerPage}:${searchTerm}:${filterCategory}:${contactView}:${dateRange?.from?.toISOString().slice(0, 10)}:${dateRange?.to?.toISOString().slice(0, 10)}:${jobBasis}`;
             setCachedData(cacheKey, data);
         } catch (err) {
             console.error('Error fetching live eWorks data:', err);
@@ -160,7 +163,7 @@ export default function EworksDashboardPage() {
             setLoading(false);
             setIsRefreshing(false);
         }
-    }, [currentPage, itemsPerPage, searchTerm, filterCategory, contactView, dateRange]);
+    }, [currentPage, itemsPerPage, searchTerm, filterCategory, contactView, dateRange, jobBasis]);
 
     useEffect(() => {
         fetchEworksData(currentPage === 1 && customers.length === 0);
@@ -241,12 +244,22 @@ export default function EworksDashboardPage() {
                 </div>
             </div>
 
+            {dateRange && (metrics as any).breakdown && (
+                <PeriodSummary
+                    breakdown={(metrics as any).breakdown}
+                    sync={sync}
+                    jobBasis={jobBasis}
+                    onJobBasis={setJobBasis}
+                    money={formatCurrency}
+                />
+            )}
+
             {/* Top Metric Cards Grid (Live aggregated from Supabase database) */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <Card className="bg-white/90 backdrop-blur-xl border border-slate-200/80 shadow-md hover:border-slate-300 hover:bg-slate-50/90 transition-all rounded-2xl p-5 text-slate-900 flex flex-col justify-between h-full min-h-[150px]">
                     <div className="flex items-start justify-between gap-2">
                         <div>
-                            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Total Invoiced Revenue</p>
+                            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Total Invoiced{dateRange ? " in Period (inc. VAT)" : " Revenue"}</p>
                             <h3 className="text-2xl font-extrabold text-emerald-600 tracking-tight mt-1">
                                 {formatCurrency(metrics.totalInvoiced)}
                             </h3>
@@ -308,7 +321,7 @@ export default function EworksDashboardPage() {
                             <span className="font-semibold text-slate-700">{metrics.totalQuotes.toLocaleString()} Quotes</span>
                         </div>
                         <div className="flex justify-between items-center text-indigo-700 font-semibold bg-indigo-50 px-2 py-0.5 rounded-lg border border-indigo-200/60">
-                            <span>Active AMC Contracts</span>
+                            <span>{dateRange ? "Customers with AMC Quotes" : "Active AMC Contracts"}</span>
                             <span>{metrics.amcCustomers}</span>
                         </div>
                     </div>
@@ -412,7 +425,7 @@ export default function EworksDashboardPage() {
                                 Live eWorks Telemetry Insights & Highlights
                             </CardTitle>
                             <CardDescription className="text-slate-500 text-xs">
-                                Live database analytics extracted from Supabase `public.customers` production table
+                                {dateRange ? "Calculated from jobs, quotes and invoices dated in the selected range" : "Live database analytics extracted from Supabase `public.customers` production table"}
                             </CardDescription>
                         </div>
                         <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200 text-[11px] font-semibold">
@@ -524,7 +537,7 @@ export default function EworksDashboardPage() {
                                 </div>
                                 <div className="my-auto">
                                     <span className="text-lg font-extrabold text-blue-900 block leading-tight">
-                                        {metrics.serviceCategories[0]?.name || 'AC Service'}
+                                        {metrics.serviceCategories[0]?.name || 'N/A'}
                                     </span>
                                     <span className="text-slate-600 text-xs font-semibold block mt-0.5">
                                         {metrics.serviceCategories[0]?.count || 0} Executed Jobs
@@ -575,7 +588,7 @@ export default function EworksDashboardPage() {
                                 eWorks Customer Records ({pagination.total}{filterCategory !== 'all' || contactView !== 'all' || searchTerm ? ` of ${metrics.totalCustomers}` : ''})
                             </CardTitle>
                             <CardDescription className="text-slate-500 text-xs mt-0.5">
-                                Live records queried from Supabase `public.customers` database table. Click any row for full schema detail.
+                                {dateRange ? "Customers with a job, quote or invoice in the selected range. Row figures are for that period; the detail window shows lifetime figures." : "Live records queried from Supabase `public.customers` database table. Click any row for full schema detail."}
                             </CardDescription>
                         </div>
 
@@ -722,7 +735,9 @@ export default function EworksDashboardPage() {
 
                                             <td className="p-4">
                                                 <div className="font-semibold text-slate-900">
-                                                    {!customer.eworks_jobs_synced_at ? (
+                                                    {(customer as any).period ? (
+                                                        <span className="text-slate-700">{(customer as any).period.jobs} job(s), {(customer as any).period.completedJobs} completed, {(customer as any).period.activeJobs} active</span>
+                                                    ) : !customer.eworks_jobs_synced_at ? (
                                                         <span className="text-slate-500">Pending sync</span>
                                                     ) : Number(customer.active_job_count || 0) > 0 ? (
                                                         <span className="text-amber-600 flex items-center gap-1 font-bold">
@@ -737,6 +752,20 @@ export default function EworksDashboardPage() {
                                                 </div>
                                             </td>
 
+                                            {(customer as any).period ? (
+                                                <>
+                                                    <td className="p-4">
+                                                        <div className="font-semibold text-indigo-700">{(customer as any).period.quotes} quote(s){(customer as any).period.latestQuoteRef ? `, latest ${(customer as any).period.latestQuoteRef}` : ""}</div>
+                                                        <div className="text-slate-700 text-[11px] mt-0.5 font-medium">{formatCurrency((customer as any).period.quoteValue)} exc. VAT</div>
+                                                        {(customer as any).period.pendingQuotes > 0 && <div className="text-[11px] text-indigo-600">{(customer as any).period.pendingQuotes} pending</div>}
+                                                    </td>
+                                                    <td className="p-4">
+                                                        <div className="font-bold text-emerald-600">{formatCurrency((customer as any).period.invoiced)}</div>
+                                                        <div className="text-[11px] mt-0.5 text-slate-600">{(customer as any).period.invoices} invoice(s), balance {formatCurrency((customer as any).period.outstanding)}</div>
+                                                    </td>
+                                                </>
+                                            ) : (
+                                                <>
                                             <td className="p-4">
                                                 <div className="font-semibold text-indigo-700">
                                                     {customer.latest_quote_ref ? (
@@ -769,6 +798,8 @@ export default function EworksDashboardPage() {
                                                     )}
                                                 </div>
                                             </td>
+                                                </>
+                                            )}
 
                                             <td className="p-4">
                                                 <Badge className="bg-purple-50 text-purple-700 border-purple-200 text-[10px] font-medium">

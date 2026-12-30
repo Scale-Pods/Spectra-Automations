@@ -1,3 +1,4 @@
+import { buildPeriod, JobBasis } from '@/lib/eworks-period';
 import { fetchAllRows } from '@/lib/fetch-all';
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
@@ -14,10 +15,13 @@ export async function GET(request: NextRequest) {
         const category = searchParams.get('category') || 'all';
         const contact = searchParams.get('contact') || 'all';
 
-        const fromParam = searchParams.get('from') || searchParams.get('start_date');
-        const toParam = searchParams.get('to') || searchParams.get('end_date');
+        // Calendar days (yyyy-MM-dd) as picked on screen.
+        const dayParam = (name: string) => (/^\d{4}-\d{2}-\d{2}$/.test(searchParams.get(name) || '') ? searchParams.get(name)! : null);
+        const fromDay = dayParam('from_date');
+        const toDay = dayParam('to_date') || fromDay;
+        const basis: JobBasis = searchParams.get('job_date') === 'created' ? 'created' : 'completed';
 
-        const cacheKey = `eworks-api:${page}:${limit}:${search}:${category}:${contact}:${fromParam || 'none'}:${toParam || 'none'}`;
+        const cacheKey = `eworks-api:${page}:${limit}:${search}:${category}:${contact}:${fromDay || 'none'}:${toDay || 'none'}:${basis}`;
         const cached = getCachedData<any>(cacheKey);
         if (cached) {
             return NextResponse.json(cached, {
@@ -25,17 +29,8 @@ export async function GET(request: NextRequest) {
             });
         }
 
-        let fromDate: Date | null = fromParam ? new Date(fromParam) : null;
-        let toDate: Date | null = toParam ? new Date(toParam) : null;
-
-        if (fromDate && isNaN(fromDate.getTime())) fromDate = null;
-        if (toDate && isNaN(toDate.getTime())) toDate = null;
-
-        if (fromDate) fromDate.setHours(0, 0, 0, 0);
-        if (toDate) toDate.setHours(23, 59, 59, 999);
-
         // 1. Fetch all customer records from Supabase public.customers table
-        const { data: allCustomers, error } = await fetchAllRows(() => supabaseAdmin.from('customers').select('*').not('eworks_customer_id', 'is', null).order('eworks_last_updated_on', { ascending: false, nullsFirst: false }));
+        const { data: allCustomers, error } = await fetchAllRows(() => supabaseAdmin.from('customers').select('*').not('eworks_customer_id', 'is', null));
 
         // Never fall back to built-in sample customers: staff could act on made-up people.
         if (error) {
@@ -46,56 +41,39 @@ export async function GET(request: NextRequest) {
             );
         }
 
-        let customers = (allCustomers || []) as any[];
+        // Newest first. Sorted here: sorting these wide rows in the database hit its statement timeout.
+        let customers = ((allCustomers || []) as any[]).sort((a, b) => String(b.eworks_last_updated_on || '').localeCompare(String(a.eworks_last_updated_on || '')));
 
-        // Apply Date Range Filter if set
-        if (fromDate || toDate) {
-            customers = customers.filter(c => {
-                const dateCandidates: (string | null | undefined)[] = [
-                    c.latest_job_start_date,
-                    c.latest_job_created_on,
-                    c.latest_job_completed_date,
-                    c.latest_job_updated_on,
-                    c.latest_quote_date,
-                    c.latest_pending_quote_date,
-                    c.latest_converted_quote_date,
-                    c.latest_amc_quote_date,
-                    c.latest_invoice_date,
-                    c.latest_unpaid_invoice_date,
-                    c.latest_overdue_invoice_date,
-                    c.latest_paid_invoice_date,
-                    c.last_service_date,
-                    c.last_contacted_at,
-                    c.eworks_created_on,
-                    c.eworks_last_updated_on
-                ];
-
-                // Parse active_jobs if present
-                if (c.active_jobs) {
-                    let jobsArr = c.active_jobs;
-                    if (typeof jobsArr === 'string') {
-                        try { jobsArr = JSON.parse(jobsArr); } catch { jobsArr = []; }
-                    }
-                    if (Array.isArray(jobsArr)) {
-                        jobsArr.forEach((j: any) => {
-                            if (j?.scheduled_date) dateCandidates.push(j.scheduled_date);
-                            if (j?.created_at) dateCandidates.push(j.created_at);
-                        });
-                    }
-                }
-
-                const validDates = dateCandidates
-                    .map(dStr => dStr ? new Date(dStr) : null)
-                    .filter((d): d is Date => d !== null && !isNaN(d.getTime()));
-
-                if (validDates.length === 0) return false;
-
-                return validDates.some(d => {
-                    if (fromDate && d < fromDate) return false;
-                    if (toDate && d > toDate) return false;
-                    return true;
-                });
-            });
+        // With a date range, everything comes from the job, quote and invoice rows inside it.
+        let period: ReturnType<typeof buildPeriod> | null = null;
+        let sync: { jobs: number; quotes: number; invoices: number; total: number } | null = null;
+        if (fromDay && toDay) {
+            const inRange = (table: string, column: string) =>
+                fetchAllRows(() => {
+                    const q = supabaseAdmin.from(table).select('*');
+                    // created_on is a timestamp, so take the whole of the last day.
+                    return column === 'created_on'
+                        ? q.gte(column, `${fromDay}T00:00:00Z`).lte(column, `${toDay}T23:59:59.999Z`)
+                        : q.gte(column, fromDay).lte(column, toDay);
+                }, 'eworks_id');
+            const accounts = async (table: string) => {
+                const { data, error: e } = await fetchAllRows(() => supabaseAdmin.from(table).select('eworks_id, eworks_customer_id'), 'eworks_id');
+                if (e) throw e;
+                return new Set((data || []).map((r: any) => r.eworks_customer_id)).size;
+            };
+            const [j, q, inv, jobAccounts, quoteAccounts, invoiceAccounts] = await Promise.all([
+                inRange('eworks_jobs', basis === 'created' ? 'created_on' : 'job_completed_date'),
+                inRange('eworks_quotes', 'quote_date'),
+                inRange('eworks_invoices', 'invoice_date'),
+                accounts('eworks_jobs'),
+                accounts('eworks_quotes'),
+                accounts('eworks_invoices'),
+            ]);
+            const readError = j.error || q.error || inv.error;
+            if (readError) throw readError;
+            sync = { jobs: jobAccounts, quotes: quoteAccounts, invoices: invoiceAccounts, total: customers.length };
+            period = buildPeriod(customers, j.data || [], q.data || [], inv.data || [], new Date().toISOString().slice(0, 10));
+            customers = period.customers;
         }
 
         // 2. Compute Global Real Metrics from live database rows
@@ -209,11 +187,16 @@ export async function GET(request: NextRequest) {
             .sort((a, b) => b.count - a.count);
 
         // 3. Compute Real Filter Counts across categories
+        // In a date range, the job, quote and invoice filters look at that period only.
+        const hasActive = (c: any) => Number((c.period ? c.period.activeJobs : c.active_job_count) || 0) > 0;
+        const hasPending = (c: any) => (c.period ? c.period.pendingQuotes > 0 : Boolean(c.has_pending_quote));
+        const hasUnpaid = (c: any) => (c.period ? c.period.unpaidInvoices > 0 : Boolean(c.has_unpaid_invoice) || Boolean(c.has_overdue_invoice));
+
         const filterCounts = {
             all: customers.length,
-            active_jobs: customers.filter(c => Number(c.active_job_count || 0) > 0).length,
-            pending_quotes: customers.filter(c => Boolean(c.has_pending_quote)).length,
-            unpaid_invoices: customers.filter(c => Boolean(c.has_unpaid_invoice) || Boolean(c.has_overdue_invoice)).length,
+            active_jobs: customers.filter(hasActive).length,
+            pending_quotes: customers.filter(hasPending).length,
+            unpaid_invoices: customers.filter(hasUnpaid).length,
             amc: customers.filter(c => Boolean(c.has_amc)).length,
             retention_ready: customers.filter(c => c.decision_status === 'READY').length
         };
@@ -246,9 +229,9 @@ export async function GET(request: NextRequest) {
             }
 
             // Category filter
-            if (category === 'active_jobs') return Number(c.active_job_count || 0) > 0;
-            if (category === 'pending_quotes') return Boolean(c.has_pending_quote);
-            if (category === 'unpaid_invoices') return Boolean(c.has_unpaid_invoice) || Boolean(c.has_overdue_invoice);
+            if (category === 'active_jobs') return hasActive(c);
+            if (category === 'pending_quotes') return hasPending(c);
+            if (category === 'unpaid_invoices') return hasUnpaid(c);
             if (category === 'amc') return Boolean(c.has_amc);
             if (category === 'retention_ready') return c.decision_status === 'READY';
 
@@ -302,7 +285,7 @@ export async function GET(request: NextRequest) {
                 limit,
                 totalPages: Math.max(1, Math.ceil(filteredCustomers.length / limit))
             },
-            metrics: {
+            metrics: period ? period.metrics : {
                 totalCustomers: customers.length,
                 totalInvoiced,
                 totalReceived,
@@ -324,6 +307,7 @@ export async function GET(request: NextRequest) {
                     oldestJobRecord
                 }
             },
+            sync,
             filterCounts
         };
 
