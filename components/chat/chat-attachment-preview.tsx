@@ -157,56 +157,31 @@ export function ChatAttachmentPreview({ attachments, isDarkBubble = false }: Cha
             </div>
 
             <div className="grid grid-cols-1 gap-2.5">
-                {attachments.map((att) => {
+                {attachments.map((raw) => {
+                    // Show the name the customer's file had, not the stored one.
+                    const att = { ...raw, filename: raw.metadata?.original_filename || raw.filename };
                     const category = getAttachmentCategory(att);
                     const urls = getAttachmentUrls(att);
                     const sizeStr = formatBytes(att.size_bytes);
 
-                    if (category === "image") {
-                        return (
-                            <ImageAttachmentCard
-                                key={att.id}
-                                att={att}
-                                urls={urls}
-                                sizeStr={sizeStr}
-                                isDarkBubble={isDarkBubble}
-                                onOpenLightbox={() => handleOpenLightbox(att)}
-                            />
+                    const card =
+                        category === "image" ? (
+                            <ImageAttachmentCard att={att} urls={urls} sizeStr={sizeStr} isDarkBubble={isDarkBubble} onOpenLightbox={() => handleOpenLightbox(att)} />
+                        ) : category === "audio" ? (
+                            <AudioAttachmentCard att={att} urls={urls} sizeStr={sizeStr} isDarkBubble={isDarkBubble} />
+                        ) : category === "video" ? (
+                            <VideoAttachmentCard att={att} urls={urls} sizeStr={sizeStr} isDarkBubble={isDarkBubble} />
+                        ) : (
+                            <DocumentAttachmentCard att={att} urls={urls} sizeStr={sizeStr} isDarkBubble={isDarkBubble} />
                         );
-                    }
-
-                    if (category === "audio") {
-                        return (
-                            <AudioAttachmentCard
-                                key={att.id}
-                                att={att}
-                                urls={urls}
-                                sizeStr={sizeStr}
-                                isDarkBubble={isDarkBubble}
-                            />
-                        );
-                    }
-
-                    if (category === "video") {
-                        return (
-                            <VideoAttachmentCard
-                                key={att.id}
-                                att={att}
-                                urls={urls}
-                                sizeStr={sizeStr}
-                                isDarkBubble={isDarkBubble}
-                            />
-                        );
-                    }
 
                     return (
-                        <DocumentAttachmentCard
-                            key={att.id}
-                            att={att}
-                            urls={urls}
-                            sizeStr={sizeStr}
-                            isDarkBubble={isDarkBubble}
-                        />
+                        <div key={att.id} className="space-y-1">
+                            {card}
+                            {att.extracted_text && (
+                                <p className="text-[11px] opacity-75 line-clamp-3" title={att.extracted_text}>{att.extracted_text}</p>
+                            )}
+                        </div>
                     );
                 })}
             </div>
@@ -766,5 +741,21 @@ function DocumentAttachmentCard({
                 </div>
             )}
         </div>
+    );
+}
+
+/** Files that belong to the customer but to none of the messages shown. */
+export function CustomerMediaPanel({ attachments, messages }: { attachments: MessageAttachment[]; messages: { id?: string; raw?: any }[] }) {
+    const ids = new Set(messages.flatMap((m) => [m.id, m.raw?.id]));
+    const loose = attachments.filter((a) => !a.message_id || !ids.has(a.message_id));
+    if (loose.length === 0) return null;
+
+    return (
+        <details className="shrink-0 border-b border-slate-200 bg-white px-4 py-2 text-slate-800">
+            <summary className="cursor-pointer text-xs font-bold">Customer media and files ({loose.length})</summary>
+            <div className="max-h-72 overflow-y-auto">
+                <ChatAttachmentPreview attachments={loose} />
+            </div>
+        </details>
     );
 }

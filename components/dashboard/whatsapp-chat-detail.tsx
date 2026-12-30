@@ -20,7 +20,7 @@ import { HandoffControls } from "@/components/dashboard/human-handoff";
 import { StaffChat } from "@/components/dashboard/staff-chat";
 
 import { parseMsgDate, cleanMessageContent } from "@/lib/reply-utils";
-import { ChatAttachmentPreview, MessageAttachment } from "@/components/chat/chat-attachment-preview";
+import { ChatAttachmentPreview, CustomerMediaPanel, MessageAttachment } from "@/components/chat/chat-attachment-preview";
 import { linkAttachmentsToMessages } from "@/lib/attachment-utils";
 
 function parseActivityContent(content: string, summary?: string): any[] {
@@ -439,21 +439,9 @@ export function WhatsAppChatDetail({ customerId, onClose, initialLead }: WhatsAp
         });
     }, [messages, lead]);
 
-    // Link attachments to messages (matching by exact message_id or AI summary content)
+    // Link attachments to messages (by message_id)
     const messagesWithAttachments = React.useMemo(() => {
-        const { messagesWithAttachments: mapped, unlinkedAttachments } = linkAttachmentsToMessages(messagesWithDates, attachments);
-        if (unlinkedAttachments.length > 0 && mapped.length > 0) {
-            const lastInbound = [...mapped].reverse().find(m => m.type === 'user');
-            if (lastInbound) {
-                lastInbound.attachments = [...(lastInbound.attachments || []), ...unlinkedAttachments];
-            } else {
-                mapped[mapped.length - 1].attachments = [
-                    ...(mapped[mapped.length - 1].attachments || []),
-                    ...unlinkedAttachments
-                ];
-            }
-        }
-        return mapped;
+        return linkAttachmentsToMessages(messagesWithDates, attachments).messagesWithAttachments;
     }, [messagesWithDates, attachments]);
 
     const messagesEndRef = React.useRef<HTMLDivElement>(null);
@@ -559,6 +547,7 @@ export function WhatsAppChatDetail({ customerId, onClose, initialLead }: WhatsAp
                         />
                     )}
 
+                    {!(view === "staff") && <CustomerMediaPanel attachments={attachments} messages={messages} />}
                     <div className={`flex-1 overflow-y-auto p-4 space-y-6 min-h-0 ${view === "staff" ? "hidden" : ""}`}>
                         {messagesWithAttachments.length === 0 ? (
                             <div className="h-full flex flex-col items-center justify-center text-[var(--label-tertiary)] space-y-2">
