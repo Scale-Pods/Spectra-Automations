@@ -5,7 +5,7 @@ import {
     RefreshCw, MessageSquare, User, Bot, Link as LinkIcon,
     Check, Activity, Database, Zap
 } from "lucide-react";
-import { ChatAttachmentPreview, MessageAttachment } from "@/components/chat/chat-attachment-preview";
+import { ChatAttachmentPreview, CustomerMediaPanel, MessageAttachment } from "@/components/chat/chat-attachment-preview";
 import { linkAttachmentsToMessages } from "@/lib/attachment-utils";
 import { HandoffControls } from "@/components/dashboard/human-handoff";
 import { StaffChat } from "@/components/dashboard/staff-chat";
@@ -203,21 +203,9 @@ export default function PublicWhatsAppSharePage({ params }: { params: Promise<{ 
         return () => clearInterval(t);
     }, [decodedLeadId]);
 
-    // Link attachments to messages (matching by exact message_id or AI summary content)
+    // Link attachments to messages (by message_id)
     const messagesWithAttachments = React.useMemo(() => {
-        const { messagesWithAttachments: mapped, unlinkedAttachments } = linkAttachmentsToMessages(messages, attachments);
-        if (unlinkedAttachments.length > 0 && mapped.length > 0) {
-            const lastInbound = [...mapped].reverse().find(m => m.type === 'user');
-            if (lastInbound) {
-                lastInbound.attachments = [...(lastInbound.attachments || []), ...unlinkedAttachments];
-            } else {
-                mapped[mapped.length - 1].attachments = [
-                    ...(mapped[mapped.length - 1].attachments || []),
-                    ...unlinkedAttachments
-                ];
-            }
-        }
-        return mapped;
+        return linkAttachmentsToMessages(messages, attachments).messagesWithAttachments;
     }, [messages, attachments]);
 
     const handleCopyLink = () => {
@@ -282,6 +270,7 @@ export default function PublicWhatsAppSharePage({ params }: { params: Promise<{ 
                             />
                         )}
 
+                        {!(staffView) && <CustomerMediaPanel attachments={attachments} messages={messages} />}
                         <div className={`flex-1 overflow-y-auto p-4 space-y-4 min-h-0 bg-slate-50/30 ${staffView ? "hidden" : ""}`}>
                             {loading ? (
                                 <div className="h-64 flex flex-col items-center justify-center gap-3 text-slate-400">

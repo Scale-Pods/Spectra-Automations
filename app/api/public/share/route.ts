@@ -206,7 +206,9 @@ export async function GET(request: NextRequest) {
             msgQuery = msgQuery.or(`sender_address.ilike.%${email}%,recipient_address.ilike.%${email}%`);
         }
 
-        const { data: messages } = await msgQuery.order('created_at', { ascending: true }).limit(200);
+        // The newest 200, shown oldest first, so long threads keep their latest messages and files.
+        const { data: newest } = await msgQuery.order('created_at', { ascending: false }).limit(200);
+        const messages = (newest || []).reverse();
 
         const activities: any[] = (messages || []).map((m: any) => {
             const cust = customerMap.get(m.customer_id) || matchedCustomer || {};

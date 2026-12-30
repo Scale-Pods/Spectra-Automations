@@ -24,7 +24,7 @@ import { StaffChat } from "@/components/dashboard/staff-chat";
 import { ChatViewTabs, ChatView } from "@/components/dashboard/staff-chat-tabs";
 
 import { parseMsgDate, cleanMessageContent } from "@/lib/reply-utils";
-import { ChatAttachmentPreview, MessageAttachment } from "@/components/chat/chat-attachment-preview";
+import { ChatAttachmentPreview, CustomerMediaPanel, MessageAttachment } from "@/components/chat/chat-attachment-preview";
 import { linkAttachmentsToMessages } from "@/lib/attachment-utils";
 
 function parseEmailContent(content: string, note?: string): any[] {
@@ -219,6 +219,7 @@ export function EmailChatDetail({ leadId, onClose, initialLead }: EmailChatDetai
             if (foundLead && foundLead.messages && Array.isArray(foundLead.messages) && foundLead.messages.length > 0) {
                 foundLead.messages.forEach((m: any, idx: number) => {
                     parsedMsgs.push({
+                        id: m.id,
                         type: m.direction === 'INBOUND' ? 'user' : 'bot',
                         content: m.body_text || m.subject || '',
                         label: m.direction === 'INBOUND' ? 'Recipient Reply' : (m.provider || 'Outreach Email'),
@@ -241,6 +242,7 @@ export function EmailChatDetail({ leadId, onClose, initialLead }: EmailChatDetai
                     const cleanText = cleanMessageContent(act.content || act.note || act.summary || '', isUser ? 'User Reply' : 'Email Sent');
                     if (cleanText) {
                         parsedMsgs.push({
+                            id: act.id,
                             type: isUser ? 'user' : 'bot',
                             content: cleanText,
                             label: isUser ? 'Recipient Reply' : 'Outreach Email',
@@ -352,21 +354,9 @@ export function EmailChatDetail({ leadId, onClose, initialLead }: EmailChatDetai
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [view, leadId, initialLead]);
 
-    // Link attachments to messages (matching by exact message_id or AI summary content)
+    // Link attachments to messages (by message_id)
     const messagesWithAttachments = React.useMemo(() => {
-        const { messagesWithAttachments: mapped, unlinkedAttachments } = linkAttachmentsToMessages(messages, attachments);
-        if (unlinkedAttachments.length > 0 && mapped.length > 0) {
-            const lastInbound = [...mapped].reverse().find(m => m.type === 'user');
-            if (lastInbound) {
-                lastInbound.attachments = [...(lastInbound.attachments || []), ...unlinkedAttachments];
-            } else {
-                mapped[mapped.length - 1].attachments = [
-                    ...(mapped[mapped.length - 1].attachments || []),
-                    ...unlinkedAttachments
-                ];
-            }
-        }
-        return mapped;
+        return linkAttachmentsToMessages(messages, attachments).messagesWithAttachments;
     }, [messages, attachments]);
 
     const copyShareLink = () => {
@@ -468,6 +458,7 @@ export function EmailChatDetail({ leadId, onClose, initialLead }: EmailChatDetai
             )}
 
             {/* Conversation Thread */}
+            {!(view === "staff") && <CustomerMediaPanel attachments={attachments} messages={messages} />}
             <div className={`flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 bg-slate-50/60 min-h-0 ${view === "staff" ? "hidden" : ""}`}>
                 {loading ? (
                     <div className="flex items-center justify-center h-48 text-slate-400 text-sm">
