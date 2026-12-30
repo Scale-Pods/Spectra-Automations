@@ -187,6 +187,12 @@ export default function MasterDashboard() {
                         bg="bg-blue-50 text-blue-600 border-blue-100"
                         border="border-blue-200/80"
                         info="Total leads acquired and active during the selected date range."
+                        onClick={() => {
+                            // The leads page lists exactly the people counted here.
+                            const from = startOfDay(new Date(dateRange.from));
+                            const to = endOfDay(new Date(dateRange.to || dateRange.from));
+                            router.push(`/dashboard/total-leads?from=${from.toISOString()}&to=${to.toISOString()}`);
+                        }}
                         footer={leadContact && (
                             <div className="mt-2 space-y-1 text-[11px] font-semibold">
                                 <div className="text-emerald-700">Contactable: {leadContact.contactable.toLocaleString()}</div>
@@ -573,16 +579,21 @@ function MetricCard({ title, value, change, isUp, icon, color, bg, border, onCli
                                 {title}
                             </p>
                             {info && (
-                                <UITooltipProvider>
+                                // Keep a click on the icon or its popup from also opening the card's page.
+                                <span className="inline-flex" onClick={(e) => e.stopPropagation()}>
+                                <UITooltipProvider delayDuration={100}>
                                     <UITooltip>
                                         <UITooltipTrigger asChild>
-                                            <Info className="h-3 w-3 text-slate-400 cursor-help hover:text-slate-700 transition-colors shrink-0" />
+                                            <button type="button" aria-label={`About ${title}`} className="no-hover-shift inline-flex p-0.5 shrink-0">
+                                                <Info className="h-3.5 w-3.5 text-slate-400 cursor-help hover:text-slate-700 transition-colors" />
+                                            </button>
                                         </UITooltipTrigger>
                                         <UITooltipContent className="max-w-[250px] bg-slate-900 text-white border border-slate-800 p-3 shadow-2xl rounded-xl z-50">
                                             <p className="text-[11px] leading-relaxed">{info}</p>
                                         </UITooltipContent>
                                     </UITooltip>
                                 </UITooltipProvider>
+                                </span>
                             )}
                         </div>
                     </div>
